@@ -3259,7 +3259,7 @@ const NAV = [
   { id: 'pelanggan', label: 'Pelanggan', g: 'Kelola', roles: ['admin'] },
   { id: 'pengguna', label: 'Pengguna', g: 'Kelola', roles: ['admin'] },
   { id: 'pengaturan', label: 'Pengaturan', g: 'Kelola', roles: ['admin'] },
-  { id: 'support', label: 'Support Developer', g: 'Lainnya', roles: ['admin', 'kasir'] }
+  { id: 'support', label: 'Hubungi & Support Developer', g: 'Lainnya', roles: ['admin', 'kasir'] }
 ];
 
 function pageHead(title, sub, actions) {
@@ -3366,7 +3366,7 @@ function renderShell() {
     '<div class="who"><button type="button" class="who-btn" data-act="menu" aria-haspopup="menu" aria-expanded="false"><span class="ava">' + esc((u.full_name || '?')[0].toUpperCase()) + '</span><span class="w"><b>' + esc(u.full_name) + '</b><small>' + ROLE[u.role] + '</small></span><span aria-hidden="true">▾</span></button>' +
     '<div class="menu" id="menu" role="menu" hidden><button type="button" role="menuitem" data-act="pwd">Ganti password</button><button type="button" role="menuitem" data-act="theme">Ganti tema</button>' +
     (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + (IS_DEMO && u.role === 'admin' ? '<button type="button" role="menuitem" data-act="dataWipe">Kosongkan semua data</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
-    '<div id="banner"></div><div class="shell" id="shell" data-nav="closed"><aside class="side" id="side" aria-label="Menu utama"><div class="side-head"><b>Menu</b><button type="button" class="side-x" data-act="closeNav" aria-label="Tutup menu">' + icon('close', 20) + '</button></div><nav id="nav"></nav><div class="side-foot">PinaPos · Powered by ASKER<br>© 2026 ASKER. All rights reserved.<br><button type="button" data-act="nav" data-v="support" style="margin-top:6px;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:700;cursor:pointer">♥ Bantu Support Developer</button></div></aside><div class="scrim" data-act="closeNav"></div><main id="view" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navigasi utama"></nav>';
+    '<div id="banner"></div><div class="shell" id="shell" data-nav="closed"><aside class="side" id="side" aria-label="Menu utama"><div class="side-head"><b>Menu</b><button type="button" class="side-x" data-act="closeNav" aria-label="Tutup menu">' + icon('close', 20) + '</button></div><nav id="nav"></nav><div class="side-foot">PinaPos · Powered by ASKER<br>© 2026 ASKER. All rights reserved.<br><button type="button" data-act="nav" data-v="support" style="margin-top:6px;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:700;cursor:pointer">♥ Hubungi &amp; Support Developer</button></div></aside><div class="scrim" data-act="closeNav"></div><main id="view" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navigasi utama"></nav>';
   renderBanner(); renderNet(); S.navOverlay = false; applyNav();
 }
 function renderBanner() {
@@ -5179,7 +5179,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.15';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.16';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
@@ -5469,6 +5469,10 @@ window.ksrBack = () => {
 /* ================= SUPPORT DEVELOPER ================= */
 /* Link Saweria developer. Kosongkan ('') bila belum ada: tombol akan nonaktif. */
 const SAWERIA_URL = 'https://saweria.co/reksayp';
+/* WhatsApp developer: nomor yang ditampilkan dan pesan awal. */
+const DEV_WA = '085176968472';
+const DEV_WA_TEXT = 'Halo, saya tertarik dengan sistem kasir anda. bolehkah saya menerima penawaran lebih lanjut untuk pemasangan di usaha saya?';
+const devWaUrl = () => 'https://wa.me/62' + DEV_WA.replace(/^0/, '') + '?text=' + encodeURIComponent(DEV_WA_TEXT);
 /* Versi aplikasi. Diisi otomatis oleh GitHub Actions saat membangun APK (mis. 1.3.12). */
 const APP_UI_VERSION = '1.3';
 const DL_PAGE = 'https://reksa-yp.github.io/demo-kasirku/download/';
@@ -5499,8 +5503,13 @@ function loadAppStats() {
 
 function viewSupport() {
   const ok = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
-  $('#view').innerHTML = '<div class="page">' + pageHead('Support Developer', 'PinaPos gratis untuk UMKM. Dukungan Anda membantu aplikasi ini terus dikembangkan.') +
-    '<div class="stack" style="max-width:640px"><div class="card"><div class="card-body">' +
+  $('#view').innerHTML = '<div class="page">' + pageHead('Hubungi & Support Developer', 'Konsultasi pemasangan di usaha Anda, atau dukung PinaPos agar terus dikembangkan.') +
+    '<div class="stack" style="max-width:640px"><div class="card" id="devCard"><div class="card-head"><h2>Hubungi Developer</h2></div><div class="card-body">' +
+      '<p class="muted" style="margin:0 0 12px;line-height:1.6">Tertarik memasang sistem kasir ini di usaha Anda? Kirim pesan lewat WhatsApp.</p>' +
+      '<p style="margin:0 0 12px"><span class="muted">Nomor WhatsApp</span><br><b id="devNo" style="font-size:20px;user-select:all">' + esc(DEV_WA) + '</b></p>' +
+      '<p style="margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;line-height:1.55">' + esc(DEV_WA_TEXT) + '</p>' +
+      '<div class="actions"><a class="btn btn-primary" id="devChat" href="' + esc(devWaUrl()) + '" target="_blank" rel="noopener" style="text-decoration:none">Chat WhatsApp</a><button type="button" class="btn" data-act="devCopy">Salin nomor</button></div>' +
+    '</div></div><div class="card"><div class="card-head"><h2>Support Developer</h2></div><div class="card-body">' +
       '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
       '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaPos bisa dipakai gratis, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Dukungan ini sukarela dan tidak membuka atau mengunci fitur apa pun.</p>' +
       '<ul class="muted" style="margin:0 0 18px;padding-left:20px;line-height:1.7"><li>Perbaikan bug dan fitur baru</li><li>Biaya pengembangan & pengujian</li><li>Menjaga PinaPos tetap gratis untuk UMKM</li></ul>' +
@@ -5515,6 +5524,10 @@ function viewSupport() {
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaPos · Support UMKM · Powered by ASKER</p></div></div>';
   loadAppStats();
 }
+
+Object.assign(ACT, {
+  async devCopy() { try { await navigator.clipboard.writeText(DEV_WA); toast('Nomor disalin.', 'ok'); } catch (e) { window.prompt('Salin nomor ini:', DEV_WA); } }
+});
 
 /* ---------- daftar layar ---------- */
 Object.assign(VIEWS, {
