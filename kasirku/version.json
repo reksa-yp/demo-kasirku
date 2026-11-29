@@ -1,4 +1,4 @@
 {
-  "version": "1.4.13",
-  "notes": "Menu otomatis untuk Status WhatsApp (Daftar Menu dan Open Pre-Order)"
+  "version": "1.4.14",
+  "notes": "Import dan export produk (CSV) serta import dari database Aronium termasuk riwayat penjualan"
 }
