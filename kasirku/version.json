@@ -1,4 +1,4 @@
 {
-  "version": "1.4.14",
-  "notes": "Import dan export produk (CSV) serta import dari database Aronium termasuk riwayat penjualan"
+  "version": "1.4.15",
+  "notes": "Tombol Kosongkan semua data"
 }

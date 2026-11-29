@@ -1088,6 +1088,14 @@ function createBackend_(P) {
   } };
 
   /* ----- batalkan / ubah transaksi (admin) ----- */
+  /* ----- kosongkan data (hanya aplikasi tanpa server) ----- */
+  A.dataWipe = { roles: ['admin'], write: true, run: function (p) {
+    if (!P.wipe) { fail('Fitur ini tidak tersedia pada versi server.'); }
+    if (String(p.confirm || '').trim().toUpperCase() !== 'HAPUS') { fail('Ketik HAPUS untuk konfirmasi.'); }
+    P.wipe(p.full === true);
+    return { full: p.full === true };
+  } };
+
   /* ----- import data (CSV / database Aronium) ----- */
   var IMPORT_PREFIX = 'AR-';
   function cut(v, n) { return String(v === null || v === undefined ? '' : v).trim().slice(0, n); }
@@ -2088,6 +2096,16 @@ function createDemoBackend(storage, logoDataUrl) {
       return out;
     },
     secret: function () { return state.secret; },
+    /* kosongkan data; full = akun & pengaturan juga kembali ke bawaan */
+    wipe: function (full) {
+      if (state.sync && state.sync.cfg) { var er = new Error('Putuskan sambungan Supabase dulu (Pengaturan > Sinkron Supabase). Data di Supabase tidak ikut terhapus.'); er.isApp = true; er.code = 'ERR'; throw er; }
+      Object.keys(state.tables).forEach(function (k) { if (full || k !== 'Users') { state.tables[k] = []; } });
+      if (full) { state.kv = {}; } else { state.kv.inv_year = ''; state.kv.inv_next = '1'; }
+      if (state.sync) { state.sync.out = []; }
+      cache = {};
+      backend.seedBase();   // akun admin & pengaturan bawaan bila kosong
+      flush();
+    },
     invTag: function () { return sync.tag(); },   // huruf perangkat di nomor invoice saat tersambung Supabase
     cacheGet: function (k) { var e = cache[k]; return (e && e.exp > Date.now()) ? e.v : null; },
     cachePut: function (k, v, sec) { cache[k] = { v: v, exp: Date.now() + sec * 1000 }; }
@@ -3261,6 +3279,27 @@ function cycleTheme() {
 }
 
 /* ---------- login ---------- */
+function wipeBox() {
+  const st = BKSRC.stats(), mine = queue().length;
+  const m = openModal({
+    title: 'Kosongkan semua data', focus: '#wpk',
+    body: '<p style="margin:0 0 10px">Produk, kategori, pelanggan, pesanan, transaksi, dan riwayat stok akan <b>dihapus permanen</b> dari perangkat ini (saat ini ' + int(st.products) + ' produk, ' + int(st.customers) + ' pelanggan, ' + int(st.transactions) + ' transaksi' + (mine ? ', ditambah ' + int(mine) + ' transaksi offline belum terkirim' : '') + ').</p>' +
+      '<div class="actions" style="margin-bottom:14px"><button type="button" class="btn btn-sm" id="wpb">Backup data dulu</button></div>' +
+      '<label class="check"><input type="checkbox" id="wpf"><span>Hapus juga akun pengguna dan pengaturan toko (kembali ke admin / admin123)</span></label>' +
+      '<label class="field" style="margin-top:14px"><span>Ketik HAPUS untuk konfirmasi</span><input id="wpk" type="text" autocomplete="off" autocapitalize="characters" maxlength="10"></label>',
+    foot: '<button type="button" class="btn" data-close2>Batal</button><button type="button" class="btn btn-danger" id="wpgo" disabled>Kosongkan data</button>'
+  });
+  m.$('#wpk').oninput = () => { m.$('#wpgo').disabled = m.$('#wpk').value.trim().toUpperCase() !== 'HAPUS'; };
+  m.$('#wpb').onclick = () => ACT.backupNow(m.$('#wpb'));
+  m.$('[data-close2]').onclick = () => m.close();
+  m.$('#wpgo').onclick = () => run(m.$('#wpgo'), async () => {
+    const full = m.$('#wpf').checked;
+    await api('dataWipe', { confirm: m.$('#wpk').value, full });
+    ['ksr_queue', 'ksr_cache', 'ksr_synced', 'ksr_offseq', 'ksr_lastsync', 'ksr_menu'].concat(full ? ['ksr_tok', 'ksr_qris', 'ksr_colors', 'ksr_theme', 'ksr_paper', 'ksr_lastbackup'] : []).forEach(k => store.del(k));
+    m.close(); toast(full ? 'Semua data dikosongkan. Masuk dengan admin / admin123.' : 'Data dikosongkan.', 'ok');
+    setTimeout(() => location.reload(), 900);
+  });
+}
 function showLogin(msg) {
   S.token = null; S.user = null; store.del('ksr_tok'); document.body.classList.remove('has-bnav', 'is-kasir', 'cart-on');
   modals.slice().forEach(m => m.close());
@@ -3326,7 +3365,7 @@ function renderShell() {
     '<button type="button" class="net" id="net" data-act="netInfo"></button>' +
     '<div class="who"><button type="button" class="who-btn" data-act="menu" aria-haspopup="menu" aria-expanded="false"><span class="ava">' + esc((u.full_name || '?')[0].toUpperCase()) + '</span><span class="w"><b>' + esc(u.full_name) + '</b><small>' + ROLE[u.role] + '</small></span><span aria-hidden="true">▾</span></button>' +
     '<div class="menu" id="menu" role="menu" hidden><button type="button" role="menuitem" data-act="pwd">Ganti password</button><button type="button" role="menuitem" data-act="theme">Ganti tema</button>' +
-    (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
+    (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + (IS_DEMO && u.role === 'admin' ? '<button type="button" role="menuitem" data-act="dataWipe">Kosongkan semua data</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
     '<div id="banner"></div><div class="shell" id="shell" data-nav="closed"><aside class="side" id="side" aria-label="Menu utama"><div class="side-head"><b>Menu</b><button type="button" class="side-x" data-act="closeNav" aria-label="Tutup menu">' + icon('close', 20) + '</button></div><nav id="nav"></nav><div class="side-foot">PinaPos · Powered by ASKER<br>© 2026 ASKER. All rights reserved.<br><button type="button" data-act="nav" data-v="support" style="margin-top:6px;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:700;cursor:pointer">♥ Bantu Support Developer</button></div></aside><div class="scrim" data-act="closeNav"></div><main id="view" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navigasi utama"></nav>';
   renderBanner(); renderNet(); S.navOverlay = false; applyNav();
 }
@@ -3421,6 +3460,7 @@ Object.assign(ACT, {
       mine ? mine + ' transaksi offline belum terkirim; tetap tersimpan di perangkat ini dan dikirim saat Anda (atau Kasir Admin) masuk lagi.' : '',
       !NET.online ? '<b>Anda sedang offline</b> — setelah keluar, belum bisa masuk lagi sampai server tersambung.' : ''].filter(Boolean).join(' ');
     confirmBox({ title: 'Keluar?', message: msg, ok: 'Keluar' }).then(y => { if (y) { store.del('ksr_tok'); showLogin(); } }); },
+  dataWipe() { $('#menu').hidden = true; wipeBox(); },
   demoReset() {
     $('#menu').hidden = true;
     confirmBox({ title: 'Reset data demo?', message: 'Semua perubahan pada demo ini akan dihapus dan data contoh dibuat ulang.', ok: 'Reset', danger: true }).then(y => { if (y) { window.KASIRKU_DEMO.reset(); ['ksr_queue', 'ksr_cache', 'ksr_synced', 'ksr_offseq', 'ksr_lastsync'].forEach(k => store.del(k)); showLogin('Data demo dikembalikan ke awal. Silakan masuk.'); } });
@@ -5139,7 +5179,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.14';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.15';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
