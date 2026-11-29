@@ -216,6 +216,8 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .m-list{ max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:6px 0 14px; display:flex; flex-direction:column; gap:10px; }
 [hidden]#mpo{ display:none; }
 .m-prev{ display:flex; gap:10px; overflow-x:auto; padding:6px 0; } .m-prev img{ width:180px; height:320px; flex:none; border-radius:10px; border:1px solid var(--line); }
+.im-notes{ margin:6px 0 12px; padding-left:18px; font-size:13px; max-height:180px; overflow:auto; } .im-err{ color:var(--danger); font-weight:600; }
+#imopt{ margin-top:14px; display:flex; flex-direction:column; gap:10px; } #imprev{ margin-top:14px; }
 .rk-foot{ display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; } .rk-foot label{ grid-column:1/-1; display:flex; align-items:center; gap:8px; } .rk-foot #rks{ grid-column:1/-1; } .modal-card.xl{ width:min(900px,100%); }
 .modal-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
 .modal-head h2{ font-size:18px; } .modal-x{ width:34px; height:34px; font-size:20px; line-height:1; color:var(--muted); background:none; border:0; border-radius:8px; } .modal-x:hover{ background:var(--surface-2); }
@@ -869,7 +871,7 @@ function createBackend_(P) {
     };
   }
   function invoiceEligible(t) {
-    if (t.status === 'void') { return false; }
+    if (t.status === 'void' || t.source === 'aronium') { return false; }
     return t.customer_id > 0 && (t.method === 'cash' || t.method === 'transfer') && t.status === 'completed';
   }
 
@@ -889,7 +891,7 @@ function createBackend_(P) {
       items: items.map(function (i) { return { product_id: i.product_id, name: i.name, type: i.type, qty: i.qty, price: i.price, subtotal: i.subtotal }; }),
       subtotal: t.subtotal, discount_type: t.discount_type, discount_value: t.discount_value, discount_amount: t.discount_amount,
       tax_rate: t.tax_rate, tax_amount: t.tax_amount, grand_total: t.grand_total, method: t.method,
-      amount_paid: t.amount_paid, change: t.change, status: t.status, note: t.note, invoice_eligible: invoiceEligible(t), offline: t.source === 'offline',
+      amount_paid: t.amount_paid, change: t.change, status: t.status, note: t.note, invoice_eligible: invoiceEligible(t), offline: t.source === 'offline', archive: t.source === 'aronium',
       void_reason: t.void_reason || '', void_by: t.void_by || '', void_at: t.void_at || '', replaces: t.replaces || '', replaced_by: t.replaced_by || ''
     };
   }
@@ -1085,11 +1087,131 @@ function createBackend_(P) {
   } };
 
   /* ----- batalkan / ubah transaksi (admin) ----- */
+  /* ----- import data (CSV / database Aronium) ----- */
+  var IMPORT_PREFIX = 'AR-';
+  function cut(v, n) { return String(v === null || v === undefined ? '' : v).trim().slice(0, n); }
+  function amt(v) { var n = Number(v); return isFinite(n) ? Math.max(-1e13, Math.min(1e13, Math.round(n * 100) / 100)) : 0; }
+  function given(v) { return v !== null && v !== undefined && v !== ''; }
+  function low(v) { return String(v || '').trim().toLowerCase(); }
+  /* p: { products, customers, sales, options:{update, stockMode:'set'|'add'|'skip'}, apply } */
+  A.importData = { roles: ['admin'], write: true, run: function (p, user) {
+    var opt = p.options || {}, mode = ['set', 'add', 'skip'].indexOf(opt.stockMode) >= 0 ? opt.stockMode : 'set';
+    var update = opt.update !== false, apply = p.apply === true;
+    function work() {
+      var now = fmtDateTime_(P.now());
+      var r = { products: { add: 0, update: 0, same: 0, skip: 0, price: 0, stock: 0 }, customers: { add: 0, same: 0 }, sales: { add: 0, same: 0, total: 0, from: '', to: '' }, problems: [], changes: [] };
+      var problem = function (t) { if (r.problems.length < 200) { r.problems.push(t); } };
+      /* produk */
+      var all = db.all('Products'), by = { barcode: new Map(), sku: new Map(), name: new Map() };
+      var index = function (x) { if (x.barcode) { by.barcode.set(x.barcode, x); } if (x.sku) { by.sku.set(low(x.sku), x); } if (!by.name.has(low(x.name))) { by.name.set(low(x.name), x); } };
+      all.forEach(index);
+      var cats = new Set(db.all('Categories').map(function (c) { return low(c.name); })), newCats = [];
+      var pidMap = {}, used = new Set(), fresh = [], freshKeys = [], logs = [];
+      (p.products || []).forEach(function (q, n) {
+        var label = 'Produk ' + (q.row ? 'baris ' + q.row : n + 1) + (q.name ? ' (' + cut(q.name, 40) + ')' : '');
+        var name = cut(q.name, 150), sku = cut(q.sku, 50), barcode = cut(q.barcode, 64);
+        if (given(q.price) && !(Number(q.price) >= 0)) { problem(label + ': harga jual tidak valid.'); r.products.skip++; return; }
+        if (given(q.cost) && !(Number(q.cost) >= 0)) { problem(label + ': harga modal tidak valid.'); r.products.skip++; return; }
+        if (given(q.stock) && !isFinite(Number(q.stock))) { problem(label + ': stok tidak valid.'); r.products.skip++; return; }
+        var hit = (barcode && by.barcode.get(barcode)) || (sku && by.sku.get(low(sku))) || null;
+        if (!hit && name) {   // cocok nama hanya bila barcode / SKU tidak saling bertentangan
+          var byName = by.name.get(low(name));
+          if (byName && !(barcode && byName.barcode && byName.barcode !== barcode) && !(sku && byName.sku && low(byName.sku) !== low(sku))) { hit = byName; }
+        }
+        if (hit && used.has(hit)) { problem(label + ': produk yang sama muncul lebih dari sekali, baris ini dilewati.'); r.products.skip++; return; }
+        var clash = function (map, key) { var x = key && map.get(key); return x && x !== hit; };
+        if (clash(by.sku, low(sku))) { problem(label + ': SKU "' + sku + '" sudah dipakai produk lain, SKU dikosongkan.'); sku = ''; }
+        if (clash(by.barcode, barcode)) { problem(label + ': barcode sudah dipakai produk lain, barcode dikosongkan.'); barcode = ''; }
+        var stock = given(q.stock) ? Math.floor(Number(q.stock)) : null;
+        if (stock !== null && (stock < 0 || stock > 1e9)) { problem(label + ': stok ' + q.stock + ' diisi ' + (stock < 0 ? 0 : 1e9) + '.'); stock = stock < 0 ? 0 : 1e9; }
+        else if (stock !== null && stock !== Number(q.stock)) { problem(label + ': stok ' + q.stock + ' dibulatkan menjadi ' + stock + '.'); }
+        var category = cut(q.category, 60);
+        if (!hit) {
+          if (!name || !given(q.price)) { problem(label + ': produk baru wajib punya nama dan harga jual.'); r.products.skip++; return; }
+          var type = q.type === 'jasa' ? 'jasa' : 'barang';
+          var o = { type: type, name: name, category: category, sku: sku, barcode: barcode, unit: cut(q.unit, 20) || (type === 'jasa' ? 'jasa' : 'pcs'),
+            price: amt(q.price), cost_price: given(q.cost) ? amt(q.cost) : 0, min_stock: 0, track_stock: type === 'barang', stock: type === 'barang' && mode !== 'skip' && stock !== null ? stock : 0, created_at: now };
+          used.add(o); index(o); fresh.push(o); freshKeys.push(q.key); r.products.add++;
+        } else {
+          used.add(hit);
+          if (q.key !== undefined && hit.id) { pidMap[q.key] = hit.id; }
+          if (!update) { r.products.same++; return; }
+          if (name && low(name) !== low(hit.name)) { problem(label + ': akan mengganti nama "' + hit.name + '" karena barcode / SKU sama.'); }
+          var patch = {}, set = function (k, v) { if (v !== hit[k]) { patch[k] = v; } };
+          if (name) { set('name', name); } if (category) { set('category', category); } if (sku) { set('sku', sku); } if (barcode) { set('barcode', barcode); }
+          if (cut(q.unit, 20)) { set('unit', cut(q.unit, 20)); }
+          if (given(q.price)) { set('price', amt(q.price)); } if (given(q.cost)) { set('cost_price', amt(q.cost)); }
+          if (stock !== null && mode !== 'skip' && hit.track_stock) { set('stock', mode === 'add' ? hit.stock + stock : stock); }
+          var keys = Object.keys(patch);
+          if (!keys.length) { r.products.same++; return; }
+          r.products.update++;
+          if (patch.price !== undefined) { r.products.price++; }
+          if (patch.stock !== undefined) { r.products.stock++; logs.push({ product_id: hit.id, name: patch.name || hit.name, before: hit.stock, after: patch.stock }); }
+          if (r.changes.length < 100 && (patch.price !== undefined || patch.stock !== undefined)) {
+            r.changes.push({ name: hit.name, price: patch.price !== undefined ? [hit.price, patch.price] : null, stock: patch.stock !== undefined ? [hit.stock, patch.stock] : null });
+          }
+          if (apply) { db.update('Products', hit.id, patch); }
+        }
+        if (category && !cats.has(low(category))) { cats.add(low(category)); newCats.push({ name: category }); }
+      });
+      if (apply) {
+        if (newCats.length) { db.insertMany('Categories', newCats); }
+        if (fresh.length) {
+          db.insertMany('Products', fresh).forEach(function (x, i) {
+            if (freshKeys[i] !== undefined) { pidMap[freshKeys[i]] = x.id; }
+            if (x.stock > 0) { logs.push({ product_id: x.id, name: x.name, before: 0, after: x.stock }); }
+          });
+        }
+        if (logs.length) { db.insertMany('StockLog', logs.map(function (l) { return { date: now, product_id: l.product_id, name: l.name, user_name: user.full_name, type: 'import', change: l.after - l.before, before: l.before, after: l.after, note: 'Import data' }; })); }
+      }
+      /* pelanggan: hanya menambah yang belum ada */
+      var cmap = new Map(), cidMap = {}, newCust = [], newCustKeys = [];
+      db.all('Customers').forEach(function (c) { cmap.set(low(c.name) + '|' + c.phone, c); });
+      (p.customers || []).forEach(function (c) {
+        var name = cut(c.name, 100), phone = cut(c.phone, 30); if (!name) { return; }
+        var k = low(name) + '|' + phone, hit = cmap.get(k);
+        if (hit) { r.customers.same++; if (hit.id) { cidMap[c.key] = hit; } else { newCustKeys[hit.at].push(c.key); } return; }
+        var o = { name: name, phone: phone, email: cut(c.email, 100), address: cut(c.address, 250), created_at: now };
+        cmap.set(k, { at: newCust.length }); newCust.push(o); newCustKeys.push([c.key]); r.customers.add++;
+      });
+      if (apply && newCust.length) { db.insertMany('Customers', newCust).forEach(function (x, i) { newCustKeys[i].forEach(function (k) { cidMap[k] = x; }); }); }
+      /* riwayat penjualan: arsip, stok tidak diubah */
+      var seen = new Set(db.all('Transactions').map(function (t) { return t.invoice_no + '|' + t.date; }));
+      var heads = [], bodies = [];
+      (p.sales || []).forEach(function (x) {
+        var date = String(x.date || ''), no = IMPORT_PREFIX + cut(x.number, 40);
+        if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(date) || !cut(x.number, 40)) { problem('Penjualan ' + cut(x.number, 40) + ': tanggal atau nomor tidak valid.'); return; }
+        if (seen.has(no + '|' + date)) { r.sales.same++; return; }
+        seen.add(no + '|' + date);
+        var c = cidMap[x.customer_key], total = amt(x.total), day = date.slice(0, 10);
+        heads.push({ invoice_no: no, date: date, user_id: 0, user_name: cut(x.cashier, 100) || 'Aronium', customer_id: c ? c.id : 0, customer_name: c ? c.name : cut(x.customer, 100), customer_addr: c ? c.address : '',
+          subtotal: amt(x.subtotal), discount_type: 'amount', discount_value: amt(x.discount), discount_amount: amt(x.discount), tax_rate: 0, tax_amount: amt(x.tax), grand_total: total,
+          method: METHODS.indexOf(x.method) >= 0 ? x.method : 'cash', amount_paid: amt(x.paid), change: amt(x.change), status: 'completed', note: cut(x.note, 200), client_ref: '', source: 'aronium' });
+        bodies.push(x.items || []);
+        r.sales.add++; r.sales.total += total;
+        if (!r.sales.from || day < r.sales.from) { r.sales.from = day; } if (day > r.sales.to) { r.sales.to = day; }
+      });
+      if (apply && heads.length) {
+        var rows = [];
+        db.insertMany('Transactions', heads).forEach(function (t, i) {
+          bodies[i].forEach(function (it) {
+            rows.push({ tx_id: t.id, invoice_no: t.invoice_no, date: t.date, user_id: 0, product_id: pidMap[it.product_key] || 0, name: cut(it.name, 150) || 'Barang', type: it.type === 'jasa' ? 'jasa' : 'barang',
+              qty: Number(it.qty) || 0, price: amt(it.price), cost: amt(it.cost), subtotal: amt(it.subtotal) });
+          });
+        });
+        db.insertMany('TxItems', rows);
+      }
+      return r;
+    }
+    return apply && P.atomic ? P.atomic(work) : work();
+  } };
+
   function activeTx(id) {
     id = refId(id, 'Transaksi');
     var t = db.all('Transactions').filter(function (x) { return x.id === id; })[0];
     if (!t) { fail('Transaksi tidak ditemukan.'); }
     if (t.status !== 'completed') { fail('Transaksi ' + t.invoice_no + ' sudah dibatalkan.'); }
+    if (t.source === 'aronium') { fail('Transaksi ' + t.invoice_no + ' adalah arsip dari Aronium dan tidak bisa dibatalkan atau dikoreksi.'); }
     return t;
   }
   /* Tandai batal (data tidak dihapus) dan kembalikan stok barang. */
@@ -1950,6 +2072,20 @@ function createDemoBackend(storage, logoDataUrl) {
     sha256: sha256Hex_,
     now: function () { return new Date(); },
     lock: function (fn) { return fn(); },
+    /* perubahan besar: bila tidak muat di penyimpanan, semuanya dibatalkan */
+    atomic: function (fn) {
+      flush();
+      var before = JSON.stringify(state);
+      var undo = function () { var old = JSON.parse(before); state.tables = old.tables; state.kv = old.kv; state.sync = old.sync; persist(); };
+      var out;
+      try { out = fn(); } catch (e) { undo(); throw e; }
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (storage.fits && !storage.fits(JSON.stringify(state))) {
+        undo();
+        var er = new Error('Penyimpanan perangkat tidak cukup, tidak ada data yang diubah. Persempit riwayat penjualan (pilih tanggal mulai yang lebih baru).'); er.isApp = true; er.code = 'ERR'; throw er;
+      }
+      return out;
+    },
     secret: function () { return state.secret; },
     invTag: function () { return sync.tag(); },   // huruf perangkat di nomor invoice saat tersambung Supabase
     cacheGet: function (k) { var e = cache[k]; return (e && e.exp > Date.now()) ? e.v : null; },
@@ -2122,7 +2258,9 @@ function seedDemo_(backend, P, logo) {
 }
 
 var mem = null, KEY = 'pinapos_demo_v1';
-var storage = { get: function () { try { return localStorage.getItem(KEY); } catch (e) { return mem; } }, set: function (s) { try { localStorage.setItem(KEY, s); } catch (e) { mem = s; } }, clear: function () { try { localStorage.removeItem(KEY); } catch (e) { mem = null; } } };
+var storage = { get: function () { try { return localStorage.getItem(KEY); } catch (e) { return mem; } }, set: function (s) { try { localStorage.setItem(KEY, s); } catch (e) { mem = s; } }, clear: function () { try { localStorage.removeItem(KEY); } catch (e) { mem = null; } },
+  /* tulis lalu pastikan masih ada ruang untuk transaksi berikutnya */
+  fits: function (s) { try { localStorage.setItem(KEY, s); localStorage.setItem(KEY + '_ruang', new Array(300001).join('x')); localStorage.removeItem(KEY + '_ruang'); return true; } catch (e) { try { localStorage.removeItem(KEY + '_ruang'); } catch (x) {} return false; } } };
 return createDemoBackend(storage, "");
 })();
 
@@ -4348,8 +4486,266 @@ async function menuBox() {
   draw();
 }
 Object.assign(ACT, { menuStatus(t) { run(t, menuBox); } });
+/* =====================================================================
+   Import data: CSV dan file database Aronium (.db, SQLite)
+   ===================================================================== */
+/** Pembaca SQLite minimal (hanya baca). Mengembalikan fungsi table(nama) -> baris sebagai objek. */
+function sqliteOpen(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  const bad = () => new Error('File database rusak atau tidak lengkap.');
+  if (u8.length < 512 || String.fromCharCode.apply(null, u8.subarray(0, 15)) !== 'SQLite format 3') { throw new Error('Ini bukan file database Aronium Lite (SQLite).'); }
+  const ps = dv.getUint16(16) === 1 ? 65536 : dv.getUint16(16), usable = ps - u8[20], pages = Math.floor(u8.length / ps);
+  const dec = new TextDecoder(['utf-8', 'utf-16le', 'utf-16be'][Math.max(0, dv.getUint32(56) - 1)] || 'utf-8');
+  const varint = o => { let v = 0; for (let i = 0; i < 8; i++) { const b = u8[o + i]; v = v * 128 + (b & 127); if (b < 128) { return [v, o + i + 1]; } } return [v * 256 + u8[o + 8], o + 9]; };
+  const intAt = (o, n) => { let v = u8[o] > 127 ? u8[o] - 256 : u8[o]; for (let i = 1; i < n; i++) { v = v * 256 + u8[o + i]; } return v; };
+  function record(data) {
+    const d = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const vi = o => { let v = 0; for (let i = 0; i < 8; i++) { const b = data[o + i]; v = v * 128 + (b & 127); if (b < 128) { return [v, o + i + 1]; } } return [v * 256 + data[o + 8], o + 9]; };
+    let [hs, h] = vi(0), body = hs; const out = [];
+    while (h < hs) {
+      let t; [t, h] = vi(h);
+      let n = 0, v = null;
+      if (t >= 1 && t <= 6) { n = [1, 2, 3, 4, 6, 8][t - 1]; v = data[body] > 127 ? data[body] - 256 : data[body]; for (let i = 1; i < n; i++) { v = v * 256 + data[body + i]; } }
+      else if (t === 7) { n = 8; v = d.getFloat64(body); }
+      else if (t === 8 || t === 9) { v = t - 8; }
+      else if (t >= 12) { n = Math.floor((t - 12) / 2); v = t % 2 ? dec.decode(data.subarray(body, body + n)) : null; }   // blob (gambar) tidak dipakai
+      if (body + n > data.length) { throw bad(); }
+      out.push(v); body += n;
+    }
+    return out;
+  }
+  function walk(root, each) {
+    const stack = [root], seen = new Set();
+    while (stack.length) {
+      const n = stack.pop();
+      if (n < 1 || n > pages || seen.has(n)) { throw bad(); }
+      seen.add(n);
+      const base = (n - 1) * ps, h = base + (n === 1 ? 100 : 0), type = u8[h], cells = dv.getUint16(h + 3);
+      if (type === 5) {
+        stack.push(dv.getUint32(h + 8));
+        for (let i = cells - 1; i >= 0; i--) { stack.push(dv.getUint32(base + dv.getUint16(h + 12 + i * 2))); }
+      } else if (type === 13) {
+        for (let i = 0; i < cells; i++) {
+          let o = base + dv.getUint16(h + 8 + i * 2), len, rowid;
+          [len, o] = varint(o); [rowid, o] = varint(o);
+          let local = len;
+          if (len > usable - 35) { const m = Math.floor((usable - 12) * 32 / 255) - 23, k = m + (len - m) % (usable - 4); local = k <= usable - 35 ? k : m; }
+          if (len > u8.length || o + local > u8.length) { throw bad(); }
+          let data = u8.subarray(o, o + local);
+          if (local < len) {
+            const all = new Uint8Array(len); all.set(data); let at = local, next = dv.getUint32(o + local), hops = 0;
+            while (at < len) { if (next < 1 || next > pages || ++hops > pages) { throw bad(); } const q = (next - 1) * ps, take = Math.min(len - at, usable - 4); all.set(u8.subarray(q + 4, q + 4 + take), at); at += take; next = dv.getUint32(q); }
+            data = all;
+          }
+          each(record(data), rowid);
+        }
+      } else { throw bad(); }
+    }
+  }
+  /* nama kolom dari perintah CREATE TABLE */
+  function columns(sql) {
+    const src = sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' '), body = src.slice(src.indexOf('(') + 1, src.lastIndexOf(')'));
+    const parts = []; let depth = 0, quote = '', cur = '';
+    for (const ch of body) {
+      if (quote) { if (ch === quote) { quote = ''; } }
+      else if (ch === '"' || ch === "'" || ch === '`') { quote = ch; }
+      else if (ch === '[') { quote = ']'; }
+      else if (ch === '(') { depth++; }
+      else if (ch === ')') { depth--; }
+      else if (ch === ',' && !depth) { parts.push(cur); cur = ''; continue; }
+      cur += ch;
+    }
+    parts.push(cur);
+    return parts.map(x => x.trim()).filter(x => x && !/^(PRIMARY|FOREIGN|UNIQUE|CHECK|CONSTRAINT)\b/i.test(x))
+      .map(x => { const m = x.match(/^(?:"([^"]+)"|\[([^\]]+)\]|`([^`]+)`|'([^']+)'|([^\s(]+))/); return m[1] || m[2] || m[3] || m[4] || m[5]; });
+  }
+  const schema = new Map();
+  walk(1, r => { if (r[0] === 'table' && r[4]) { schema.set(String(r[1]).toLowerCase(), { root: r[3], cols: columns(r[4]) }); } });
+  return {
+    has: name => schema.has(name.toLowerCase()),
+    table(name) {
+      const t = schema.get(name.toLowerCase()); if (!t) { return []; }
+      const rows = [];
+      walk(t.root, (v, rowid) => { const o = {}; t.cols.forEach((c, i) => { o[c] = v[i] === undefined ? null : v[i]; }); if (o.Id === null && t.cols[0] === 'Id') { o.Id = rowid; } rows.push(o); });
+      return rows;
+    }
+  };
+}
+/** Ubah isi database Aronium menjadi data import PinaPos. Akun & kata sandi tidak diambil. */
+function aroniumData(db, since) {
+  ['Product', 'Document', 'DocumentItem', 'DocumentType'].forEach(t => { if (!db.has(t)) { throw new Error('Struktur database tidak dikenali (tabel ' + t + ' tidak ada).'); } });
+  const num = v => Number(v) || 0, round = v => Math.round(v * 100) / 100, txt = v => v === null || v === undefined ? '' : String(v).trim();
+  const byId = rows => new Map(rows.map(r => [r.Id, r]));
+  const group = (rows, key) => { const m = new Map(); rows.forEach(r => { if (!m.has(r[key])) { m.set(r[key], []); } m.get(r[key]).push(r); }); return m; };
+  const groups = byId(db.table('ProductGroup')), barcodes = group(db.table('Barcode'), 'ProductId'), stocks = group(db.table('Stock'), 'ProductId');
+  const allProducts = db.table('Product'), prodById = byId(allProducts), notes = [];
+  const enabled = allProducts.filter(p => p.IsEnabled === null || num(p.IsEnabled));
+  if (enabled.length < allProducts.length) { notes.push((allProducts.length - enabled.length) + ' produk nonaktif tidak ditambahkan ke daftar produk.'); }
+  const products = enabled.map(p => {
+    const service = !!num(p.IsService), g = groups.get(p.ProductGroupId), bc = barcodes.get(p.Id);
+    return { key: p.Id, name: txt(p.Name), category: g ? txt(g.Name) : '', sku: txt(p.Code), barcode: bc ? txt(bc[0].Value) : '', unit: txt(p.MeasurementUnit), type: service ? 'jasa' : 'barang',
+      price: round(num(p.Price)), cost: round(num(p.Cost)), stock: service ? null : (stocks.get(p.Id) || []).reduce((a, s) => a + num(s.Quantity), 0) };
+  });
+  const minus = products.filter(p => p.stock < 0).length;
+  if (minus) { notes.push(minus + ' produk berstok minus di Aronium; di PinaPos diisi 0.'); }
+  if (db.table('ProductTax').length && enabled.some(p => !num(p.IsTaxInclusivePrice))) { notes.push('Sebagian harga di Aronium belum termasuk pajak. Periksa harga jual setelah import.'); }
+  const custRows = db.table('Customer'), custById = byId(custRows), real = c => c && txt(c.Name) && !/^(unknown|walk[- ]?in.*)$/i.test(txt(c.Name));
+  const customers = custRows.filter(c => real(c) && (c.IsCustomer === null || num(c.IsCustomer))).map(c => ({ key: c.Id, name: txt(c.Name), phone: txt(c.PhoneNumber), email: txt(c.Email),
+    address: [c.Address || c.StreetName, c.City, c.PostalCode].map(txt).filter(Boolean).join(', ') }));
+  const types = byId(db.table('DocumentType')), docs = db.table('Document'), items = group(db.table('DocumentItem'), 'DocumentId');
+  const pays = group(db.table('Payment'), 'DocumentId'), payTypes = byId(db.table('PaymentType'));
+  const users = new Map(db.table('User').map(u => [u.Id, [u.FirstName, u.LastName].map(txt).filter(Boolean).join(' ') || txt(u.Username)]));
+  const methodOf = n => /qris/i.test(n) ? 'qris' : /debit/i.test(n) ? 'debit' : /credit|kredit/i.test(n) ? 'credit' : /transfer|bank/i.test(n) ? 'transfer' : /cash|tunai/i.test(n) ? 'cash' : '';
+  const sales = []; let other = 0, refunds = 0, unpaid = 0, unknownPay = new Set(), older = 0;
+  docs.forEach(d => {
+    const t = types.get(d.DocumentTypeId), code = t ? txt(t.Code) : '', name = t ? txt(t.Name) : '';
+    const refund = code === '220' || /^refund$/i.test(name), sale = code === '200' || /^sales$/i.test(name);
+    if (!sale && !refund) { other++; return; }
+    const stamp = txt(d.DateCreated || d.StockDate).replace('T', ' '), day = txt(d.Date || stamp).slice(0, 10);
+    const date = day + ' ' + (/ \d\d:\d\d:\d\d/.test(stamp) ? stamp.slice(11, 19) : '00:00:00');
+    if (since && day < since) { older++; return; }
+    const sign = refund ? -1 : 1, signed = v => sign * Math.abs(num(v));
+    if (refund) { refunds++; }
+    const lines = (items.get(d.Id) || []).map(i => {
+      const p = prodById.get(i.ProductId), qty = signed(i.Quantity), sub = round(signed(i.Total));
+      return { product_key: i.ProductId, name: p ? txt(p.Name) : 'Barang terhapus', type: p && num(p.IsService) ? 'jasa' : 'barang', qty, price: qty ? round(sub / qty) : 0, cost: round(num(i.ProductCost)), subtotal: sub };
+    });
+    const total = round(signed(d.Total)), subtotal = round(lines.reduce((a, l) => a + l.subtotal, 0)), diff = round(total - subtotal);
+    const list = (pays.get(d.Id) || []).slice().sort((a, b) => Math.abs(num(b.Amount)) - Math.abs(num(a.Amount)));
+    const payName = list.length ? txt((payTypes.get(list[0].PaymentTypeId) || {}).Name) : '';
+    const paid = round(sign * Math.abs(list.reduce((a, x) => a + num(x.Amount), 0)));
+    if (payName && !methodOf(payName)) { unknownPay.add(payName); }
+    const info = ['Arsip Aronium'];
+    if (refund) { info.push('Retur'); }
+    if (list.length > 1) { info.push('Bayar: ' + list.map(x => txt((payTypes.get(x.PaymentTypeId) || {}).Name) + ' ' + rp(num(x.Amount))).join(' + ')); }
+    else if (payName && !methodOf(payName)) { info.push('Bayar: ' + payName); }
+    if (!refund && paid < total - 0.5) { unpaid++; info.push('Belum lunas (dibayar ' + rp(paid) + ')'); }
+    if (txt(d.Note)) { info.push(txt(d.Note)); }
+    const c = custById.get(d.CustomerId);
+    sales.push({ number: txt(d.Number) || String(d.Id), date, total, subtotal, discount: diff < 0 && !refund ? -diff : 0, tax: diff > 0 || refund ? diff : 0, paid, change: refund ? 0 : Math.max(0, round(paid - total)),
+      method: methodOf(payName) || 'cash', customer_key: d.CustomerId, customer: real(c) ? txt(c.Name) : '', cashier: users.get(d.UserId) || '', note: info.join(' · '), items: lines });
+  });
+  if (refunds) { notes.push(refunds + ' retur ikut diimpor sebagai penjualan bernilai minus.'); }
+  if (unpaid) { notes.push(unpaid + ' penjualan belum lunas. PinaPos tidak mencatat piutang, jadi nilainya dihitung penuh dan diberi keterangan.'); }
+  if (unknownPay.size) { notes.push('Metode bayar "' + Array.from(unknownPay).join('", "') + '" dicatat sebagai Tunai (nama asli ada di catatan transaksi).'); }
+  if (other) { notes.push(other + ' dokumen selain penjualan/retur (pembelian, stok opname, dll.) tidak diimpor.'); }
+  if (older) { notes.push(older + ' penjualan sebelum tanggal yang dipilih tidak diimpor.'); }
+  return { products, customers, sales, notes };
+}
+/* ---------- CSV ---------- */
+const CSV_HEAD = ['Nama Produk', 'Kategori', 'SKU', 'Barcode', 'Satuan', 'Harga Jual', 'Harga Modal', 'Stok', 'Jenis'];
+function csvParse(text) {
+  text = text.replace(/^\ufeff/, '');
+  const first = text.slice(0, text.indexOf('\n') + 1 || text.length), sep = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else { q = false; } } else { cur += c; } }
+    else if (c === '"' && !cur) { q = true; }
+    else if (c === sep) { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') { cur += c; }
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+/** "15000", "15.000", "Rp 15.000,50" -> angka; kosong -> null; lainnya -> NaN */
+function csvNum(v) {
+  let t = String(v || '').replace(/rp|\s/gi, ''); if (!t) { return null; }
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) { t = t.replace(/\./g, '').replace(',', '.'); }
+  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) { t = t.replace(/,/g, ''); }
+  else { t = t.replace(',', '.'); }
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+function csvData(text) {
+  const rows = csvParse(text); if (rows.length < 2) { throw new Error('File CSV kosong.'); }
+  const head = rows[0].map(h => h.trim().toLowerCase()), col = CSV_HEAD.map(h => head.indexOf(h.toLowerCase()));
+  if (col[0] < 0 && col[2] < 0 && col[3] < 0) { throw new Error('Baris pertama harus berisi judul kolom, misalnya "Nama Produk", "Harga Jual", "Stok".'); }
+  const notes = [], products = [];
+  rows.slice(1).forEach((r, n) => {
+    if (!r.some(x => x.trim())) { return; }
+    const get = i => col[i] < 0 ? '' : String(r[col[i]] || '').trim().replace(/^'(?=[=+\-@])/, '');
+    const q = { row: n + 2, name: get(0), category: get(1), sku: get(2), barcode: get(3), unit: get(4), price: csvNum(get(5)), cost: csvNum(get(6)), stock: csvNum(get(7)), type: /jasa/i.test(get(8)) ? 'jasa' : 'barang' };
+    if (/^\d+([.,]\d+)?e\+?\d+$/i.test(q.barcode)) { notes.push('Baris ' + q.row + ': barcode berubah menjadi format angka Excel (' + q.barcode + '), diabaikan.'); q.barcode = ''; }
+    ['price', 'cost', 'stock'].forEach(k => { if (Number.isNaN(q[k])) { q[k] = 'x'; } });
+    products.push(q);
+  });
+  return { products, customers: [], sales: [], notes };
+}
+function csvExport(list) {
+  const cell = v => { let t = v === null || v === undefined ? '' : String(v); if (typeof v === 'string' && /^[=+\-@]/.test(t)) { t = "'" + t; } return /[;"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  return '\ufeff' + [CSV_HEAD].concat(list.map(p => [p.name, p.category, p.sku, p.barcode, p.unit, p.price, p.cost_price, p.track_stock ? p.stock : '', p.type])).map(r => r.map(cell).join(';')).join('\r\n') + '\r\n';
+}
+function saveText(name, mime, data) {
+  if (ANDROID && ANDROID.saveFile) { ANDROID.saveFile(name, mime, data); return; }   // hasil lewat window.ksrSaved
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('File diunduh: ' + name, 'ok');
+}
+function importBox() {
+  const m = openModal({
+    title: 'Import & export data', size: 'wide', focus: '[data-close2]',
+    body: '<label class="field"><span>Pilih file: database Aronium (.db) atau daftar produk (.csv)</span><input type="file" id="imf"></label>' +
+      '<div class="actions"><button type="button" class="btn btn-sm" id="imex">Export produk ke CSV</button><button type="button" class="btn btn-sm" id="imbk">Backup data dulu</button></div>' +
+      '<div id="imopt" hidden><label class="field"><span>Stok dari file</span><select id="ims"><option value="set">Ganti stok dengan angka di file</option><option value="add">Tambahkan ke stok sekarang (barang masuk)</option><option value="skip">Jangan ubah / isi stok</option></select></label>' +
+      '<label class="check"><input type="checkbox" id="imu" checked><span>Perbarui produk yang sudah ada (harga, stok, dll.)</span></label>' +
+      '<div id="imaro"><label class="check"><input type="checkbox" id="imh" checked><span>Impor riwayat penjualan</span></label><label class="field" id="imdl"><span>Riwayat sejak tanggal (kosong = semua)</span><input type="date" id="imd"></label></div></div>' +
+      '<div id="imprev" aria-live="polite"></div>',
+    foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn btn-primary" id="imgo" disabled>Import</button>'
+  });
+  let file = null, data = null, turn = 0;
+  const q = s => m.$(s);
+  const payload = apply => ({ products: data.products, customers: data.customers, sales: data.sales, options: { stockMode: q('#ims').value, update: q('#imu').checked }, apply });
+  const show = (r, done) => {
+    const p = r.products, line = (a, b) => '<tr><td>' + a + '</td><td class="num">' + b + '</td></tr>';
+    const notes = data.notes.concat(r.problems);
+    q('#imprev').innerHTML = '<span class="field-label">' + (done ? 'Hasil import' : 'Pratinjau (belum disimpan)') + '</span><table class="t"><tbody>' +
+      line('Produk baru', int(p.add)) + line('Produk diperbarui', int(p.update) + (p.update ? ' <small class="muted">(' + int(p.price) + ' harga, ' + int(p.stock) + ' stok)</small>' : '')) + line('Produk tanpa perubahan', int(p.same)) + (p.skip ? line('Produk dilewati', int(p.skip)) : '') +
+      (data.customers.length ? line('Pelanggan baru', int(r.customers.add)) + line('Pelanggan sudah ada', int(r.customers.same)) : '') +
+      (data.sales.length ? line('Penjualan diimpor', int(r.sales.add) + (r.sales.add ? '<small class="muted"> ' + esc(r.sales.from) + ' s.d. ' + esc(r.sales.to) + '</small>' : '')) + line('Total penjualan', rp(r.sales.total)) + line('Penjualan sudah ada', int(r.sales.same)) : '') + '</tbody></table>' +
+      (r.changes.length && !done ? '<details><summary>Perubahan harga & stok</summary><ul class="im-notes">' + r.changes.map(c => '<li><b>' + esc(c.name) + '</b>' + (c.price ? ' · harga ' + rp(c.price[0]) + ' → ' + rp(c.price[1]) : '') + (c.stock ? ' · stok ' + int(c.stock[0]) + ' → ' + int(c.stock[1]) : '') + '</li>').join('') + '</ul></details>' : '') +
+      (notes.length ? '<span class="field-label">Perlu diperhatikan</span><ul class="im-notes">' + notes.slice(0, 40).map(x => '<li>' + esc(x) + '</li>').join('') + (notes.length > 40 ? '<li>dan ' + (notes.length - 40) + ' lainnya…</li>' : '') + '</ul>' : '');
+    q('#imgo').disabled = done || !(p.add + p.update + r.customers.add + r.sales.add);
+  };
+  const preview = async () => {
+    const my = ++turn; data = null; q('#imgo').disabled = true;
+    if (!file) { return; }
+    q('#imprev').innerHTML = '<p class="muted">Membaca file…</p>';
+    try {
+      const buf = await file.arrayBuffer(), isDb = String.fromCharCode.apply(null, new Uint8Array(buf, 0, Math.min(15, buf.byteLength))) === 'SQLite format 3';
+      let d;
+      if (isDb) { const history = q('#imh').checked; d = aroniumData(sqliteOpen(buf), history ? q('#imd').value : ''); if (!history) { d.sales = []; d.notes = d.notes.filter(x => !/retur|belum lunas|Metode bayar|dokumen selain/.test(x)); } }
+      else {
+        let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder('windows-1252').decode(buf); }
+        if (/^PK/.test(text)) { throw new Error('File Excel (.xlsx) belum didukung. Di Excel pilih Simpan sebagai, lalu "CSV UTF-8".'); }
+        d = csvData(text);
+      }
+      if (my !== turn) { return; }
+      q('#imopt').hidden = false; q('#imaro').hidden = !isDb; q('#imdl').hidden = !q('#imh').checked;
+      data = d;
+      const r = await api('importData', payload(false));
+      if (my === turn) { show(r, false); }
+    } catch (e) { if (my === turn) { data = null; q('#imprev').innerHTML = '<p class="im-err">' + esc(e.message || e) + '</p>'; } }
+  };
+  q('#imf').onchange = () => { file = q('#imf').files[0] || null; q('#imopt').hidden = true; q('#imprev').innerHTML = ''; preview(); };
+  ['#ims', '#imu', '#imh', '#imd'].forEach(s => { q(s).onchange = preview; });
+  q('#imex').onclick = () => run(q('#imex'), async () => { const l = (await api('productList')).products; if (!l.length) { toast('Belum ada produk.', 'err'); return; } saveText(rekapFile('produk-pinapos', { due: ymdNow() }) + '.csv', 'text/csv', csvExport(l)); });
+  q('#imbk').onclick = () => ACT.backupNow(q('#imbk'));
+  q('[data-close2]').onclick = () => m.close();
+  q('#imgo').onclick = async () => {
+    if (!data) { return; }
+    if (!await confirmBox({ title: 'Import sekarang?', message: 'Data pada pratinjau akan disimpan ke PinaPos. Sebaiknya sudah backup, karena import tidak bisa dibatalkan sekaligus.', ok: 'Import' })) { return; }
+    run(q('#imgo'), async () => {
+      const r = await api('importData', payload(true));
+      show(r, true); setTimeout(() => { q('#imgo').disabled = true; }, 0);
+      q('#imf').value = ''; file = null; q('#imopt').hidden = true; markStale(); toast('Import selesai.', 'ok');
+      if (S.view === 'produk') { viewProduk(); }
+    });
+  };
+}
+Object.assign(ACT, { importData() { importBox(); } });
 async function viewProduk() {
-  $('#view').innerHTML = '<div class="page">' + pageHead('Produk', 'Kelola barang dan jasa yang dijual di kasir.', '<button type="button" class="btn" data-act="menuStatus">Menu Status WA</button> <button type="button" class="btn btn-primary" data-act="prodNew">+ Tambah produk</button>') +
+  $('#view').innerHTML = '<div class="page">' + pageHead('Produk', 'Kelola barang dan jasa yang dijual di kasir.', '<button type="button" class="btn" data-act="menuStatus">Menu Status WA</button> ' + (window.KASIRKU_DEMO || window.KASIRKU_LOCAL ? '<button type="button" class="btn" data-act="importData">Import / Export</button> ' : '') + '<button type="button" class="btn btn-primary" data-act="prodNew">+ Tambah produk</button>') +
     '<div class="card"><div class="toolbar"><input type="search" id="pq" placeholder="Cari nama, SKU, barcode…" value="' + esc(S.prod.q) + '" data-inp="prodQ" aria-label="Cari produk"><select id="pcat" data-chg="prodFilter" aria-label="Kategori"></select><select id="ptype" data-chg="prodFilter" aria-label="Jenis"><option value="">Semua jenis</option><option value="barang">Barang</option><option value="jasa">Jasa</option></select><span class="muted" id="pcount"></span></div><div id="pTable"><div class="empty">Memuat…</div></div></div></div>';
   $('#ptype').value = S.prod.type;
   try { const r = await api('productList'); S.prod.list = r.products; S.prod.cats = r.categories; drawProduk(); }
@@ -4545,7 +4941,7 @@ async function txDetail(id) {
       '<tr><td colspan="3">Total · ' + esc(PAY[t.method]) + '</td><td class="num">' + rp(t.grand_total) + '</td></tr></tfoot></table></div>' +
       (t.status === 'void' ? '<div class="form-error" style="margin-top:10px"><b>' + (t.replaced_by ? 'Dikoreksi menjadi ' + esc(t.replaced_by) : 'Transaksi dibatalkan') + '</b><br>' + esc(t.void_reason) + ' · ' + esc(t.void_by) + ' · ' + dmyhm(t.void_at) + '</div>' : '') + (t.note ? '<p class="muted" style="margin:10px 0 0">Catatan: ' + esc(t.note) + '</p>' : ''),
     foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn" id="dr">Cetak struk</button>' + (t.invoice_eligible ? '<button type="button" class="btn btn-primary" id="di">Invoice / PDF</button>' : '') +
-      (S.user.role === 'admin' && t.status === 'completed' ? '<button type="button" class="btn" id="dInfo">Ubah pelanggan / catatan</button><button type="button" class="btn" id="dFix">Koreksi</button><button type="button" class="btn btn-danger" id="dVoid">Batalkan transaksi</button>' : '')
+      (S.user.role === 'admin' && t.status === 'completed' && !t.archive ? '<button type="button" class="btn" id="dInfo">Ubah pelanggan / catatan</button><button type="button" class="btn" id="dFix">Koreksi</button><button type="button" class="btn btn-danger" id="dVoid">Batalkan transaksi</button>' : '')
   });
   m.$('[data-close2]').onclick = () => m.close();
   if (m.$('#dFix')) {
@@ -4973,7 +5369,7 @@ function backupCardHtml() {
 }
 function backupName() { const d = new Date(Date.now() + 7 * 3600e3).toISOString(); return 'pinapos-backup-' + d.slice(0, 10) + '-' + d.slice(11, 16).replace(':', '') + '.json'; }
 window.ksrSaved = (ok, msg) => {
-  if (ok && /\.txt$/i.test(msg)) { toast('Catatan tersimpan: ' + msg, 'ok'); return; }
+  if (ok && /\.(txt|csv)$/i.test(msg)) { toast('File tersimpan: ' + msg, 'ok'); return; }
   if (ok) { store.set('ksr_lastbackup', String(Date.now())); store.del('ksr_bkdirty'); toast('Backup tersimpan: ' + msg, 'ok'); renderBanner(); if (S.view === 'pengaturan') { viewPengaturan(); } }
   else if (msg) { toast(msg, msg === 'Dibatalkan' ? '' : 'err'); }
 };
