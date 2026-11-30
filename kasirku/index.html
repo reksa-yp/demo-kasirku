@@ -2120,7 +2120,7 @@ function createDemoBackend(storage, logoDataUrl) {
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'Settings' && !Array.isArray(state.tables[k])) { state.tables[k] = []; } });   // data lama belum punya tabel baru (mis. Orders)
     platform.db = memoryDb_(state, save, sync.hook);
     backend = createBackend_(platform);
-    if (seeded) { seedDemo_(backend, platform, logoDataUrl); }
+    if (seeded) { if (typeof window !== 'undefined' && window.PinaDesktop) { backend.seedBase(); save(); } else { seedDemo_(backend, platform, logoDataUrl); } }
     return backend;
   }
   build(false);
@@ -2280,6 +2280,16 @@ var mem = null, KEY = 'pinapos_demo_v1';
 var storage = { get: function () { try { return localStorage.getItem(KEY); } catch (e) { return mem; } }, set: function (s) { try { localStorage.setItem(KEY, s); } catch (e) { mem = s; } }, clear: function () { try { localStorage.removeItem(KEY); } catch (e) { mem = null; } },
   /* tulis lalu pastikan masih ada ruang untuk transaksi berikutnya */
   fits: function (s) { try { localStorage.setItem(KEY, s); localStorage.setItem(KEY + '_ruang', new Array(300001).join('x')); localStorage.removeItem(KEY + '_ruang'); return true; } catch (e) { try { localStorage.removeItem(KEY + '_ruang'); } catch (x) {} return false; } } };
+/* Aplikasi desktop Windows (folder desktop/): data disimpan di file komputer, bukan localStorage. */
+var desk = window.PinaDesktop;
+if (desk) {
+  storage = {
+    get: function () { return desk.read(); },
+    set: function (s) { var r = desk.write(s); if (!r.ok && window.ksrStorageError) { window.ksrStorageError(r.error); } return r.ok; },
+    clear: function () { desk.clear(); },
+    fits: function (s) { return desk.write(s).ok; }
+  };
+}
 return createDemoBackend(storage, "");
 })();
 
@@ -2422,6 +2432,8 @@ const IS_DEMO = !!window.KASIRKU_DEMO;
 const IS_LOCAL = !!window.KASIRKU_LOCAL;
 const BKSRC = window.KASIRKU_LOCAL || window.KASIRKU_DEMO || null;   // sumber ekspor/pulihkan file
 const ANDROID = window.KasirkuAndroid || null;
+const DESKTOP = window.PinaDesktop || null;   // aplikasi desktop Windows
+const DEVNAME = DESKTOP ? 'komputer' : 'HP';
 const API_URL = 'api.php';
 
 /* ---------- transport ---------- */
@@ -2575,7 +2587,7 @@ function netInfo() {
   const m = openModal({
     title: 'Status koneksi', size: 'wide',
     body: '<div class="net-state"><span class="net' + (NET.online ? '' : ' off') + '" style="border-color:var(--line);color:var(--ink)"><i></i></span><div><b>' + (NET.online ? 'Online — tersambung ke server' : 'Offline — server tidak terjangkau') + '</b>' +
-      '<small>' + esc(IS_DEMO ? 'Server demo (disimulasikan di browser)' : location.host + location.pathname.replace(/[^/]*$/, '')) + (NET.reason ? ' · ' + esc(NET.reason) : '') + (NET.lastSync ? ' · Sinkron terakhir ' + dmyhm(NET.lastSync) : '') + '</small></div></div>' +
+      '<small>' + esc(DESKTOP ? 'Data di komputer ini' : IS_DEMO ? 'Server demo (disimulasikan di browser)' : location.host + location.pathname.replace(/[^/]*$/, '')) + (NET.reason ? ' · ' + esc(NET.reason) : '') + (NET.lastSync ? ' · Sinkron terakhir ' + dmyhm(NET.lastSync) : '') + '</small></div></div>' +
       '<p class="muted" style="margin:12px 0 0;font-size:14px">Saat offline, <b>kasir tetap bisa berjualan</b> memakai data produk terakhir. Transaksi disimpan di perangkat ini dengan nomor sementara <b>OFF-…</b> dan dikirim otomatis saat server tersambung (nomor invoice resmi diberikan server). Menu lain (laporan, produk, pengguna) membutuhkan koneksi.</p>' +
       '<h3 style="margin:16px 0 0;font-size:15px">Antrean transaksi (' + n + ')</h3><div id="qBox"></div>',
     foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn btn-primary" id="qSync">Kirim sekarang</button>'
@@ -2656,6 +2668,7 @@ function confirmBox(o) {
 
 /* ---------- cetak (struk, invoice, laporan) ---------- */
 function printDoc(html, pageCss) {
+  if (DESKTOP) { return deskPrint(html, pageCss); }
   if (ANDROID && ABT.ok && /class="receipt\b/.test(html) && PRN.mode() !== 'browser') { return printThermalHtml(html, /class="receipt w58\b/.test(html) ? 58 : 80); }
   if (ANDROID && ANDROID.print) {
     // Aplikasi Android: kirim dokumen lengkap ke layanan cetak Android (printer, RawBT, atau Simpan PDF)
@@ -2693,6 +2706,18 @@ function printDoc(html, pageCss) {
   });
 }
 
+/* dokumen cetak lengkap (dipakai aplikasi desktop) */
+function deskPrint(html, pageCss) {
+  const receipt = /class="receipt\b/.test(html), direct = receipt && PRN.mode() === 'win';
+  if (direct && !PRN.winName()) { toast('Pilih dulu printer struk.', 'err'); if (!document.getElementById('prnDetail')) { openPrinterSetup(); } return Promise.resolve(); }
+  const css = $$('style').filter(x => x.id !== 'pageStyle').map(x => x.textContent).join('\n');
+  const doc = '<!DOCTYPE html><html><head><meta charset="utf-8"><base href="' + esc(new URL('.', location.href).href) + '"><style>' + css +
+    '\n@page{' + pageCss + '} html,body{display:block!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}</style></head><body>' + html + '</body></html>';
+  return DESKTOP.print({ html: doc, silent: direct, device: direct ? PRN.winName() : '', width: receipt ? (/class="receipt w58\b/.test(html) ? 58 : 80) : 0 })
+    .then(r => { if (!r.ok) { toast('Gagal mencetak: ' + r.error, 'err'); } else if (direct) { toast('Struk dikirim ke ' + PRN.winName() + '.', 'ok'); } })
+    .catch(e => toast('Gagal mencetak: ' + (e && e.message || e), 'err'));
+}
+
 /* ---------- pengaturan yang dipakai banyak tempat ---------- */
 const ST = () => S.settings || {};
 function brandHtml() {
@@ -2711,7 +2736,7 @@ const receiptBrand = (noLogo) => '<div class="r-brand">' + (noLogo ? '' : '<img 
 function receiptHtml(t, width) {
   const s = ST();
   // Mode demo: toko belum punya logo, jadi kepala struk memakai logo PinaPos.
-  const demoLogo = IS_DEMO && s.show_logo_on_receipt && !LOGO();
+  const demoLogo = IS_DEMO && !DESKTOP && s.show_logo_on_receipt && !LOGO();
   const row = (l, r, cls) => '<div class="r-row' + (cls ? ' ' + cls : '') + '"><span>' + l + '</span><span>' + r + '</span></div>';
   const items = t.items.map(i => '<div class="r-item"><div class="r-name">' + esc(i.name) + '</div>' + row(int(i.qty) + ' x ' + int(i.price), int(i.subtotal)) + '</div>').join('');
   let h = '<div class="receipt ' + (width === 58 ? 'w58' : 'w80') + '">' +
@@ -2763,10 +2788,12 @@ const PRN_PFX = 'ksr_';
 const PRN = {
   mode() {
     const m = store.get(PRN_PFX + 'prn_mode');
+    if (DESKTOP) { return m === 'win' ? 'win' : 'browser'; }
     if (ABT.ok) { return m === 'rawbt' || m === 'browser' ? m : 'abt'; }   // APK: Bluetooth langsung via aplikasi (bawaan)
     return m === 'bt' || m === 'rawbt' ? m : 'browser';
   },
   setMode(m) { store.set(PRN_PFX + 'prn_mode', m); },
+  winName() { return store.get(PRN_PFX + 'prn_win') || ''; },
   cols() { return Number(store.get(PRN_PFX + 'prn_cols')) || 0; },
   logo() { return store.get(PRN_PFX + 'prn_logo') !== '0'; }
 };
@@ -3045,16 +3072,18 @@ async function printThermalHtml(html, paper) {
     toast(e.message || String(e), 'err');
   }
 }
-function prnModeLabel() { return { abt: 'Bluetooth (printer terpasang di HP)', bt: 'Bluetooth langsung', rawbt: 'Aplikasi RawBT', browser: 'Dialog cetak browser' }[PRN.mode()]; }
+function prnModeLabel() { return { abt: 'Bluetooth (printer terpasang di HP)', bt: 'Bluetooth langsung', rawbt: 'Aplikasi RawBT', browser: DESKTOP ? 'Dialog cetak Windows' : 'Dialog cetak browser', win: 'Cetak langsung: ' + (PRN.winName() || 'belum dipilih') }[PRN.mode()]; }
 
 /* ----- jendela pengaturan printer (bisa dibuka kasir maupun admin) ----- */
 function openPrinterSetup() {
   const m = openModal({
     title: 'Printer struk', size: 'wide',
     body: '<div class="field"><span class="field-label">Cara mencetak struk di perangkat ini</span><div class="rc-paper-options">' +
+      (DESKTOP ? '<label class="rc-paper-option"><input type="radio" name="prnMode" value="win"> <span><b>Cetak langsung ke printer</b><small>Struk keluar tanpa dialog. Pasang dulu driver printer thermal di Windows.</small></span></label>' +
+        '<label class="rc-paper-option"><input type="radio" name="prnMode" value="browser"> <span><b>Dialog cetak Windows</b><small>Pilih printer setiap kali mencetak, atau simpan PDF.</small></span></label>' :
       (ABT.ok ? '<label class="rc-paper-option"><input type="radio" name="prnMode" value="abt"> <span><b>Printer Bluetooth (langsung dari aplikasi)</b><small>Pilih printer thermal yang sudah di-pairing di Setelan Bluetooth HP. Tanpa aplikasi tambahan.</small></span></label>' : '<label class="rc-paper-option"><input type="radio" name="prnMode" value="bt"> <span><b>Printer Bluetooth langsung</b><small>Chrome Android / Windows. Untuk printer thermal Bluetooth (BLE), tanpa aplikasi tambahan.</small></span></label>') +
       '<label class="rc-paper-option"><input type="radio" name="prnMode" value="rawbt"> <span><b>Lewat aplikasi RawBT (Android)</b><small>Untuk printer yang hanya Bluetooth Classic dan tidak muncul di mode di atas.</small></span></label>' +
-      '<label class="rc-paper-option"><input type="radio" name="prnMode" value="browser"> <span><b>' + (ABT.ok ? 'Dialog cetak Android (PDF / printer Wi-Fi)' : 'Dialog cetak browser') + '</b><small>Printer USB/Wi-Fi atau simpan PDF. Printer thermal Bluetooth tidak muncul di sini.</small></span></label>' +
+      '<label class="rc-paper-option"><input type="radio" name="prnMode" value="browser"> <span><b>' + (ABT.ok ? 'Dialog cetak Android (PDF / printer Wi-Fi)' : 'Dialog cetak browser') + '</b><small>Printer USB/Wi-Fi atau simpan PDF. Printer thermal Bluetooth tidak muncul di sini.</small></span></label>') +
       '</div></div><div id="prnDetail"></div>' +
       '<div class="grid2" style="margin-top:12px"><label class="field"><span>Ukuran kertas</span><select id="prnPaper"><option value="58">58 mm</option><option value="80">80 mm</option></select></label>' +
       '<label class="field"><span>Karakter per baris</span><select id="prnCols"><option value="0">Otomatis (58mm = 32, 80mm = 48)</option><option value="32">32</option><option value="42">42</option><option value="48">48</option></select><small>Ubah bila baris struk terpotong / terlalu sempit.</small></label></div>' +
@@ -3065,6 +3094,7 @@ function openPrinterSetup() {
   const q = s => $(s, m.el);
   q('input[name="prnMode"][value="' + PRN.mode() + '"]').checked = true;
   q('#prnPaper').value = String(S.paper); q('#prnCols').value = String(PRN.cols()); q('#prnLogo').checked = PRN.logo();
+  if (DESKTOP) { q('#prnCols').closest('label').hidden = true; q('#prnLogo').closest('label').style.display = 'none'; }
   const tips = '<details style="margin-top:10px"><summary><b>Printer tidak muncul?</b></summary><ul class="muted" style="margin:8px 0 0;padding-left:20px;line-height:1.55">' +
     '<li>Nyalakan Bluetooth <b>dan Lokasi</b> di HP, lalu izinkan Chrome mengakses "Perangkat sekitar" (Setelan → Aplikasi → Chrome → Izin).</li>' +
     '<li>Buka di <b>Google Chrome</b>, bukan browser bawaan WhatsApp/Facebook.</li>' +
@@ -3073,6 +3103,19 @@ function openPrinterSetup() {
     '<li>iPhone/iPad belum bisa memakai Web Bluetooth.</li></ul></details>';
   const draw = () => {
     const mode = q('input[name="prnMode"]:checked').value, box = q('#prnDetail');
+    if (DESKTOP) {
+      if (mode !== 'win') { box.innerHTML = ''; return; }
+      box.innerHTML = '<p class="page-note" style="margin:0">Membaca daftar printer…</p>';
+      DESKTOP.printers().then(list => {
+        if (q('input[name="prnMode"]:checked').value !== 'win') { return; }
+        const cur = PRN.winName();
+        box.innerHTML = (list.length ? '<label class="field"><span>Printer struk</span><select id="prnWin"><option value="">— pilih printer —</option>' + list.map(d => '<option value="' + esc(d.name) + '"' + (d.name === cur ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select></label>' : '<p class="page-note" style="margin:0">⚠ Belum ada printer terpasang di Windows.</p>') +
+          '<div class="actions"><button type="button" class="btn" id="prnReload">Muat ulang daftar</button></div>';
+        if (q('#prnWin')) { q('#prnWin').onchange = e => store.set(PRN_PFX + 'prn_win', e.target.value); }
+        q('#prnReload').onclick = () => draw();
+      });
+      return;
+    }
     if (mode === 'abt') {
       const r = ABT.devices(), cur = ABT.addr();
       let h = '';
@@ -3314,8 +3357,8 @@ function showLogin(msg) {
     '<label class="field"><span>Username</span><input id="lu" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
     '<label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password"></label>' +
     '<button type="button" class="btn btn-primary" id="lgo" style="width:100%;min-height:46px">Masuk</button>' +
-    (IS_LOCAL && !store.get('ksr_used') ? '<div class="hint">Pertama kali memakai? Masuk dengan username <b>admin</b> dan password <b>admin123</b>, lalu segera ganti password.</div>' : '') +
-    (IS_DEMO ? '<div class="hint">Akun demo — klik untuk mengisi:<br><button type="button" data-u="admin" data-p="admin123">Kasir Admin · admin</button><button type="button" data-u="kasir1" data-p="kasir123">Kasir · kasir1</button><button type="button" data-u="kasir2" data-p="kasir123">Kasir · kasir2</button></div>' : '') + '<p class="login-copy">Powered by ASKER · © 2026 ASKER</p></div></div>';
+    ((IS_LOCAL || DESKTOP) && !store.get('ksr_used') ? '<div class="hint">Pertama kali memakai? Masuk dengan username <b>admin</b> dan password <b>admin123</b>, lalu segera ganti password.</div>' : '') +
+    (IS_DEMO && !DESKTOP ? '<div class="hint">Akun demo — klik untuk mengisi:<br><button type="button" data-u="admin" data-p="admin123">Kasir Admin · admin</button><button type="button" data-u="kasir1" data-p="kasir123">Kasir · kasir1</button><button type="button" data-u="kasir2" data-p="kasir123">Kasir · kasir2</button></div>' : '') + '<p class="login-copy">Powered by ASKER · © 2026 ASKER</p></div></div>';
   api('publicInfo').then(i => {
     const lb = $('#lb'); if (!lb) { return; }
     const draw = logo => { const b = $('#lb'); if (b) { b.innerHTML = (logo ? '<img src="' + esc(logo) + '" alt="Logo">' : '') + '<div><h1>Selamat datang</h1><p>Masuk ke ' + esc(i.store_name) + '</p></div>'; } const hn = $('#lhName'); if (hn) { hn.textContent = i.store_name; } };
@@ -3365,7 +3408,7 @@ function renderShell() {
     '<button type="button" class="net" id="net" data-act="netInfo"></button>' +
     '<div class="who"><button type="button" class="who-btn" data-act="menu" aria-haspopup="menu" aria-expanded="false"><span class="ava">' + esc((u.full_name || '?')[0].toUpperCase()) + '</span><span class="w"><b>' + esc(u.full_name) + '</b><small>' + ROLE[u.role] + '</small></span><span aria-hidden="true">▾</span></button>' +
     '<div class="menu" id="menu" role="menu" hidden><button type="button" role="menuitem" data-act="pwd">Ganti password</button><button type="button" role="menuitem" data-act="theme">Ganti tema</button>' +
-    (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + (IS_DEMO && u.role === 'admin' ? '<button type="button" role="menuitem" data-act="dataWipe">Kosongkan semua data</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
+    (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO && !DESKTOP ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + (IS_DEMO && u.role === 'admin' ? '<button type="button" role="menuitem" data-act="dataWipe">Kosongkan semua data</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
     '<div id="banner"></div><div class="shell" id="shell" data-nav="closed"><aside class="side" id="side" aria-label="Menu utama"><div class="side-head"><b>Menu</b><button type="button" class="side-x" data-act="closeNav" aria-label="Tutup menu">' + icon('close', 20) + '</button></div><nav id="nav"></nav><div class="side-foot">PinaPos · Powered by ASKER<br>© 2026 ASKER. All rights reserved.<br><button type="button" data-act="nav" data-v="support" style="margin-top:6px;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:700;cursor:pointer">♥ Hubungi &amp; Support Developer</button></div></aside><div class="scrim" data-act="closeNav"></div><main id="view" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navigasi utama"></nav>';
   renderBanner(); renderNet(); S.navOverlay = false; applyNav();
 }
@@ -3373,7 +3416,7 @@ function renderBanner() {
   const b = $('#banner'); if (!b) { return; }
   const bk = IS_LOCAL && S.user && S.user.role === 'admin' && store.get('ksr_bkdirty') === '1' && (Date.now() - Number(store.get('ksr_lastbackup') || 0) > 3 * 864e5);
   b.innerHTML = (bk ? '<div class="pwd-banner" role="status"><span><b>Data hanya ada di HP ini.</b> ' + (store.get('ksr_lastbackup') ? 'Backup terakhir ' + new Date(Number(store.get('ksr_lastbackup'))).toLocaleDateString('id-ID') + '.' : 'Belum pernah backup.') + '</span><button type="button" class="btn btn-sm" data-act="backupNow">Backup sekarang</button></div>' : '') +
-    (S.upd ? '<div class="pwd-banner" role="status"><span><b>Versi ' + esc(S.upd.version) + ' tersedia.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>' : '') +
+    (S.upd ? '<div class="pwd-banner" role="status"><span><b>Versi ' + esc(S.upd.version) + ' tersedia.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.desktop ? 'Download installer' : S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>' : '') +
     (!NET.online ? '<div class="off-banner" role="status"><span><b>Mode offline.</b> Transaksi disimpan di perangkat ini dan dikirim otomatis saat server tersambung.</span><button type="button" class="btn btn-sm" data-act="netInfo">Lihat antrean</button></div>' : '') +
     (S.defaultPw && S.user && S.user.role === 'admin' ? '<div class="pwd-banner"><span>Password akun <b>admin</b> masih bawaan (admin123).</span><button type="button" class="btn btn-sm" data-act="pwd">Ganti sekarang</button></div>' : '');
 }
@@ -3475,7 +3518,7 @@ document.addEventListener('keydown', e => {
 
 async function boot() {
   applyTheme();
-  if (IS_LOCAL) {
+  if (IS_LOCAL || DESKTOP) {
     document.body.classList.add('local');
   } else if (IS_DEMO) {
     $('#demoNote').hidden = false;
@@ -5075,15 +5118,15 @@ function viewPengaturan() {
       '<label class="field"><span>Teks kaki struk</span><input id="sFoot" type="text" maxlength="250" value="' + esc(s.receipt_footer) + '"></label>' +
       '<label class="check" style="display:flex;margin-bottom:10px"><input type="checkbox" id="sLogoRc"' + (s.show_logo_on_receipt ? ' checked' : '') + '> Tampilkan logo di struk</label>' +
       '<label class="check" style="display:flex"><input type="checkbox" id="sAuto"' + (s.auto_print ? ' checked' : '') + '> Cetak struk otomatis setelah bayar (transaksi tanpa invoice)</label>' +
-      '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="prnSetup">🖨 Atur printer (Bluetooth / RawBT)</button><span class="muted">Perangkat ini: ' + prnModeLabel() + '</span></div></div></div>' +
-    '<p class="page-note">' + (IS_LOCAL ? 'Aplikasi ini berjalan tanpa server: semua data tersimpan di HP ini. Lakukan <b>Backup data</b> secara rutin.' : IS_DEMO ? (SY() && SY().status().connected ? 'Data tersimpan di browser ini dan disinkronkan ke Supabase.' : 'Mode demo: data hanya tersimpan di browser ini.') : 'Data usaha tersimpan di database MySQL <b>kasirku</b> pada server XAMPP / hosting Anda. Backup rutin lewat phpMyAdmin → Export.') + '</p></div></div>';
+      '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="prnSetup">🖨 Atur printer' + (DESKTOP ? '' : ' (Bluetooth / RawBT)') + '</button><span class="muted">Perangkat ini: ' + prnModeLabel() + '</span></div></div></div>' +
+    '<p class="page-note">' + (DESKTOP ? (SY() && SY().status().connected ? 'Data tersimpan di komputer ini dan disinkronkan ke Supabase.' : 'Data tersimpan di komputer ini.') + ' Salinan harian disimpan otomatis. <button type="button" class="btn btn-sm" data-act="deskFolder">Buka folder data</button>' : IS_LOCAL ? 'Aplikasi ini berjalan tanpa server: semua data tersimpan di HP ini. Lakukan <b>Backup data</b> secara rutin.' : IS_DEMO ? (SY() && SY().status().connected ? 'Data tersimpan di browser ini dan disinkronkan ke Supabase.' : 'Mode demo: data hanya tersimpan di browser ini.') : 'Data usaha tersimpan di database MySQL <b>kasirku</b> pada server XAMPP / hosting Anda. Backup rutin lewat phpMyAdmin → Export.') + '</p></div></div>';
   $('#sPaper').value = String(s.paper_width);
   drawLogo(); drawQris(); invPreview(); bindTheme(); if (IS_DEMO) { drawSync(); } drawUpd();
 }
 /** Petunjuk memasang PinaPos di layar utama iPhone/iPad/Android (PWA). Disembunyikan di APK dan bila sudah terpasang. */
 function installCardHtml() {
   const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-  if (ANDROID || standalone || !IS_DEMO) { return ''; }
+  if (ANDROID || DESKTOP || standalone || !IS_DEMO) { return ''; }
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const steps = ios
     ? '<li>Buka halaman ini di <b>Safari</b> (bukan Chrome/WhatsApp).</li><li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li><li>Pilih <b>Tambah ke Layar Utama</b>, lalu <b>Tambah</b>.</li><li>Buka PinaPos dari ikon di layar utama. Data tersimpan di iPhone dan bisa dipakai offline.</li>'
@@ -5179,9 +5222,9 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.16';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.17';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
-function canUpd() { return /^https?:$/.test(location.protocol); }
+function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
 function updTried(v) { try { return sessionStorage.getItem('ksr_updtry') === v; } catch (e) { return false; } }
 /* aman memuat ulang = tidak sedang ada keranjang, dialog, atau isian yang terbuka */
@@ -5191,16 +5234,16 @@ function updSafe() {
   return !S.cart.length && !modals.length && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
 }
 function updCardHtml() {
-  return '<div class="card" id="updCard"><div class="card-head"><h2>Pembaruan aplikasi</h2><span class="muted" style="font-size:13px">Versi terpasang: <b>' + esc(ANDROID ? APP_UI_VERSION : APP_BUILD) + '</b></span></div><div class="card-body" id="updBody"></div></div>';
+  return '<div class="card" id="updCard"><div class="card-head"><h2>Pembaruan aplikasi</h2><span class="muted" style="font-size:13px">Versi terpasang: <b>' + esc(ANDROID || DESKTOP ? APP_UI_VERSION : APP_BUILD) + '</b></span></div><div class="card-body" id="updBody"></div></div>';
 }
 function drawUpd() {
   const el = $('#updBody'); if (!el) { return; }
   const last = UPD.last ? new Date(UPD.last).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'belum pernah';
   el.innerHTML = (S.upd
-      ? '<div class="pwd-banner" style="margin:0 0 12px"><span><b>Versi ' + esc(S.upd.version) + ' tersedia.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>'
+      ? '<div class="pwd-banner" style="margin:0 0 12px"><span><b>Versi ' + esc(S.upd.version) + ' tersedia.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.desktop ? 'Download installer' : S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>'
       : '<p class="muted" style="margin:0 0 10px">' + (UPD.err ? '<span style="color:var(--danger)">' + esc(UPD.err) + '</span>' : 'Aplikasi sudah versi terbaru.') + '</p>') +
     '<div class="muted" style="font-size:14px;margin-bottom:12px">Terakhir diperiksa: <b>' + esc(last) + '</b></div>' +
-    '<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px;cursor:pointer"><input type="checkbox" id="updAuto"' + (autoUpd() ? ' checked' : '') + '> <span>' + (ANDROID ? 'Beri tahu otomatis saat ada APK baru' : 'Perbarui otomatis saat ada versi baru (menunggu keranjang kosong)') + '</span></label>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px;cursor:pointer"><input type="checkbox" id="updAuto"' + (autoUpd() ? ' checked' : '') + '> <span>' + (DESKTOP ? 'Beri tahu otomatis saat ada installer baru' : ANDROID ? 'Beri tahu otomatis saat ada APK baru' : 'Perbarui otomatis saat ada versi baru (menunggu keranjang kosong)') + '</span></label>' +
     '<div class="actions"><button type="button" class="btn btn-primary" data-act="updCheck"' + (UPD.checking ? ' disabled' : '') + '>' + (UPD.checking ? 'Memeriksa…' : 'Periksa update') + '</button></div>' +
     '<p class="page-note" style="margin:12px 0 0">Data transaksi tidak hilang saat pembaruan. Aplikasi tetap bisa dipakai offline; pembaruan diambil saat ada internet.</p>';
   const cb = $('#updAuto'); if (cb) { cb.onchange = () => { store.set('ksr_autoupd', cb.checked ? '1' : '0'); toast(cb.checked ? 'Pembaruan otomatis aktif.' : 'Pembaruan otomatis dimatikan.', 'ok'); }; }
@@ -5215,6 +5258,13 @@ async function latestApk() {
   (await r.json() || []).forEach(rel => (rel.assets || []).forEach(a => { const m = /^(pinapos|kasirku)[^/]*?(\d+\.\d+\.\d+)\.apk$/i.exec(a.name); if (m && (!ver || verCmp(m[2], ver) > 0)) { ver = m[2]; APKURL = a.browser_download_url || ''; } }));
   return ver;
 }
+async function latestDesktop() {
+  const r = await fetch('https://api.github.com/repos/reksa-yp/demo-kasirku/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!r.ok) { throw new Error('GitHub menjawab HTTP ' + r.status); }
+  let ver = '';
+  (await r.json() || []).forEach(rel => { if (rel.draft) { return; } (rel.assets || []).forEach(a => { const m = /^PinaPos-Setup-(\d+\.\d+\.\d+)\.exe$/.exec(a.name); if (m && (!ver || verCmp(m[1], ver) > 0)) { ver = m[1]; APKURL = a.browser_download_url || ''; } }); });
+  return ver;
+}
 function openDownloadPage() { const a = document.createElement('a'); a.href = DL_PAGE; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 async function checkUpdate(manual) {
   if (!canUpd()) { if (manual) { toast('Pembaruan hanya tersedia saat aplikasi dibuka lewat alamat web.', 'err'); } return false; }
@@ -5223,7 +5273,11 @@ async function checkUpdate(manual) {
   UPD.checking = true; UPD.err = ''; drawUpd();
   let found = null;
   try {
-    if (ANDROID) {
+    if (DESKTOP) {
+      const v = await latestDesktop();
+      UPD.last = Date.now(); store.set('ksr_updlast', String(UPD.last));
+      if (v && verCmp(v, APP_UI_VERSION) > 0) { found = { version: v, apk: true, desktop: true, notes: 'Unduh installer baru, tutup PinaPos, lalu jalankan installernya. Data tidak terhapus.' }; S.upd = found; } else { S.upd = null; }
+    } else if (ANDROID) {
       const v = await latestApk();
       UPD.last = Date.now(); store.set('ksr_updlast', String(UPD.last));
       if (v && verCmp(v, APP_UI_VERSION) > 0) { found = { version: v, apk: true, notes: 'APK baru akan diunduh lalu dipasang. Data aman bila sudah sinkron Supabase atau sudah di-backup.' }; S.upd = found; } else { S.upd = null; }
@@ -5240,13 +5294,14 @@ async function checkUpdate(manual) {
   UPD.checking = false; renderBanner(); drawUpd();
   if (manual) {
     if (UPD.err) { toast(UPD.err, 'err'); }
-    else if (!found) { toast('Sudah versi terbaru (' + (ANDROID ? APP_UI_VERSION : APP_BUILD) + ').', 'ok'); }
-    else if (await confirmBox({ title: 'Versi ' + found.version + ' tersedia', message: esc(found.notes || 'Perbaikan dan peningkatan.') + '<br><br>' + (found.apk ? 'Buka halaman download sekarang?' : 'Perbarui sekarang? Aplikasi akan dimuat ulang' + (S.user && S.cart.length ? ', <b>keranjang yang sedang dibuka akan dikosongkan</b>' : '') + '.'), ok: found.apk ? 'Download APK' : 'Perbarui sekarang' })) { applyUpdate(); }
+    else if (!found) { toast('Sudah versi terbaru (' + (ANDROID || DESKTOP ? APP_UI_VERSION : APP_BUILD) + ').', 'ok'); }
+    else if (await confirmBox({ title: 'Versi ' + found.version + ' tersedia', message: esc(found.notes || 'Perbaikan dan peningkatan.') + '<br><br>' + (found.desktop ? 'Unduh installer sekarang?' : found.apk ? 'Buka halaman download sekarang?' : 'Perbarui sekarang? Aplikasi akan dimuat ulang' + (S.user && S.cart.length ? ', <b>keranjang yang sedang dibuka akan dikosongkan</b>' : '') + '.'), ok: found.desktop ? 'Download installer' : found.apk ? 'Download APK' : 'Perbarui sekarang' })) { applyUpdate(); }
   } else if (found && !found.apk && autoUpd() && updSafe() && !updTried(found.version)) { applyUpdate(); }
   return !!found;
 }
 async function applyUpdate() {
   const v = S.upd && S.upd.version; if (!v) { return; }
+  if (S.upd.desktop) { DESKTOP.openExternal(APKURL); return; }
   if (S.upd.apk) {
     if (ANDROID && ANDROID.installApk && /^https:\/\/github\.com\/reksa-yp\/demo-kasirku\/releases\/download\//.test(APKURL)) {
       // unduh APK di dalam aplikasi lalu buka pemasang Android; hasil lewat window.ksrApk
@@ -5403,10 +5458,10 @@ Object.assign(ACT, {
 function backupCardHtml() {
   const last = Number(store.get('ksr_lastbackup') || 0), st = BKSRC.stats();
   return '<div class="card" id="bkCard"><div class="card-head"><h2>Backup & pulihkan data</h2><span class="badge ' + (last ? 'ok' : 'warn') + '">' + (last ? 'Terakhir ' + new Date(last).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Belum pernah backup') + '</span></div><div class="card-body">' +
-    '<p class="muted" style="margin:0 0 12px">Semua data (' + int(st.transactions) + ' transaksi, ' + int(st.products) + ' produk, ' + int(st.customers) + ' pelanggan) hanya tersimpan di HP ini. Simpan file backup ke Google Drive, WhatsApp, atau komputer secara rutin — jika aplikasi dihapus atau HP rusak, data bisa dipulihkan dari file tersebut.</p>' +
+    '<p class="muted" style="margin:0 0 12px">Semua data (' + int(st.transactions) + ' transaksi, ' + int(st.products) + ' produk, ' + int(st.customers) + ' pelanggan) tersimpan di ' + DEVNAME + ' ini. Simpan file backup ke ' + (DESKTOP ? 'Google Drive atau flashdisk secara rutin — jika komputer rusak,' : 'Google Drive, WhatsApp, atau komputer secara rutin — jika aplikasi dihapus atau HP rusak,') + ' data bisa dipulihkan dari file tersebut.</p>' +
     '<div class="actions"><button type="button" class="btn btn-primary" data-act="backupNow">Backup data</button>' +
     '<label class="btn" style="cursor:pointer">Pulihkan dari file<input type="file" id="bkFile" accept="application/json,.json" data-chg="restorePick" hidden></label></div>' +
-    '<p class="muted" style="margin:10px 0 0;font-size:13px">Pulihkan akan <b>mengganti</b> seluruh data di HP ini dengan isi file backup.</p></div></div>';
+    '<p class="muted" style="margin:10px 0 0;font-size:13px">Pulihkan akan <b>mengganti</b> seluruh data di ' + DEVNAME + ' ini dengan isi file backup.</p></div></div>';
 }
 function backupName() { const d = new Date(Date.now() + 7 * 3600e3).toISOString(); return 'pinapos-backup-' + d.slice(0, 10) + '-' + d.slice(11, 16).replace(':', '') + '.json'; }
 window.ksrSaved = (ok, msg) => {
@@ -5414,7 +5469,10 @@ window.ksrSaved = (ok, msg) => {
   if (ok) { store.set('ksr_lastbackup', String(Date.now())); store.del('ksr_bkdirty'); toast('Backup tersimpan: ' + msg, 'ok'); renderBanner(); if (S.view === 'pengaturan') { viewPengaturan(); } }
   else if (msg) { toast(msg, msg === 'Dibatalkan' ? '' : 'err'); }
 };
-window.ksrStorageError = e => toast('Data gagal disimpan ke HP: ' + (e && e.message || e) + '. Periksa sisa memori HP.', 'err');
+window.ksrStorageError = e => toast('Data gagal disimpan ke ' + DEVNAME + ': ' + (e && e.message || e) + '. Periksa sisa penyimpanan.', 'err');
+window.ksrDownloaded = (ok, msg) => toast(ok ? 'File tersimpan: ' + msg : 'Gagal menyimpan file: ' + msg, ok ? 'ok' : 'err');
+ACT.deskFolder = () => { if (DESKTOP) { DESKTOP.openDataFolder(); } };
+if (DESKTOP) { window.addEventListener('pagehide', () => { if (BKSRC) { BKSRC.flush(); } }); }   // simpan sebelum jendela ditutup
 window.ksrBtPerm = ok => { if (!ok) { toast('Izin "Perangkat sekitar" ditolak — printer Bluetooth tidak bisa dipakai.', 'err'); } };
 window.ksrApk = (stage, msg) => {
   if (stage === 'perm') { toast('Izinkan "Pasang aplikasi dari sumber ini" untuk PinaPos, lalu tekan Perbarui lagi.', 'err'); }
@@ -5442,7 +5500,7 @@ Object.assign(CHG, {
       let b; try { b = JSON.parse(rd.result); } catch (e) { toast('File tidak dapat dibaca. Pilih file backup PinaPos (.json).', 'err'); return; }
       if (!b || b.app !== 'kasirku') { toast('File ini bukan backup PinaPos.', 'err'); return; }
       const n = b.tables && b.tables.Transactions ? b.tables.Transactions.length : 0;
-      const ok = await confirmBox({ title: 'Pulihkan data?', message: 'Seluruh data di HP ini akan <b>diganti</b> dengan isi backup' + (b.exported_at ? ' tanggal ' + esc(new Date(b.exported_at).toLocaleString('id-ID')) : '') + ' (' + int(n) + ' transaksi). Tindakan ini tidak dapat dibatalkan.', ok: 'Pulihkan', danger: true });
+      const ok = await confirmBox({ title: 'Pulihkan data?', message: 'Seluruh data di ' + DEVNAME + ' ini akan <b>diganti</b> dengan isi backup' + (b.exported_at ? ' tanggal ' + esc(new Date(b.exported_at).toLocaleString('id-ID')) : '') + ' (' + int(n) + ' transaksi). Tindakan ini tidak dapat dibatalkan.', ok: 'Pulihkan', danger: true });
       if (!ok) { return; }
       try {
         await BKSRC.restoreData(b);
@@ -5479,6 +5537,7 @@ const DL_PAGE = 'https://reksa-yp.github.io/demo-kasirku/download/';
 /* Jumlah unduhan & versi terbaru dari GitHub Releases (butuh internet; jika gagal, baris disembunyikan). */
 function loadAppStats() {
   const set = (id, html) => { const el = document.getElementById(id); if (el) { el.innerHTML = html; } };
+  if (DESKTOP) { ['supLatestRow', 'supCountRow'].forEach(id => { const el = document.getElementById(id); if (el) { el.hidden = true; el.style.display = 'none'; } }); return; }
   const hideNet = () => { ['supLatestRow', 'supCountRow'].forEach(id => { const el = document.getElementById(id); if (el) { el.hidden = true; } }); set('supNote', 'Sambungkan internet untuk melihat jumlah unduhan dan versi terbaru.'); };
   if (!window.fetch) { hideNet(); return; }
   fetch('https://api.github.com/repos/reksa-yp/demo-kasirku/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })

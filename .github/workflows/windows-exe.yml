@@ -1,0 +1,99 @@
+# PinaPos — Copyright (c) 2026 ASKER. All rights reserved.
+# Membangun installer Windows (.exe) PinaPos, mengujinya, lalu menerbitkannya di halaman Releases.
+# Tidak terkait GitHub Pages. Rilis desktop TIDAK dijadikan "latest" supaya tombol download APK tidak berubah.
+name: Build EXE PinaPos
+
+on:
+  push:
+    branches: [main, desktop-windows]
+    paths:
+      - 'desktop/**'
+      - 'kasirku/**'
+      - 'assets/**'
+      - '.github/workflows/windows-exe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Angka terakhir diisi nomor build otomatis, mis. 1.0.3
+  APP_VERSION_BASE: '1.0'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Tentukan versi
+        shell: bash
+        run: echo "VER=$APP_VERSION_BASE.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Salin aplikasi web ke dalam program
+        shell: bash
+        run: |
+          mkdir -p desktop/app
+          cp -r kasirku assets desktop/app/
+          f=desktop/app/kasirku/index.html
+          sed -i -E "s/^const APP_UI_VERSION = '[^']*';/const APP_UI_VERSION = '$VER';/" "$f"
+          grep -q "APP_UI_VERSION = '$VER'" "$f"
+
+      - name: Build installer
+        shell: bash
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm version "$VER" --no-git-tag-version
+          npm run dist
+
+      - name: Uji hasil instalasi
+        shell: pwsh
+        run: |
+          $setup = "desktop/dist/PinaPos-Setup-$env:VER.exe"
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter PinaPos.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'PinaPos.exe tidak ditemukan setelah instalasi' }
+          Write-Host "Terpasang di $($exe.FullName)"
+          $out = Join-Path $env:RUNNER_TEMP 'smoke'
+          foreach ($n in 1, 2) {
+            $p = Start-Process $exe.FullName -ArgumentList "--smoke-test=$out", "--smoke-phase=$n" -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Uji tahap $n tidak selesai" }
+            Get-Content (Join-Path $out "result-$n.json") -ErrorAction SilentlyContinue
+            if ($p.ExitCode -ne 0) { throw "Uji tahap $n gagal (kode $($p.ExitCode))" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uji-EXE-${{ env.VER }}
+          path: |
+            ${{ runner.temp }}/smoke/*.png
+            ${{ runner.temp }}/smoke/*.json
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXE-${{ env.VER }}
+          path: desktop/dist/PinaPos-Setup-${{ env.VER }}.exe
+
+      - name: Terbitkan di Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ env.VER }}
+          name: PinaPos ${{ env.VER }} (Windows)
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          body: |
+            PinaPos untuk Windows 10/11 (64-bit) — bisa dipakai offline, sinkron Supabase opsional.
+            Pasang: unduh file .exe di bawah lalu jalankan. Installer belum bertanda tangan digital,
+            jadi bila muncul "Windows protected your PC", klik **More info** > **Run anyway**.
+            Pertama kali masuk: admin / admin123 (segera ganti password).
+
+            © 2026 ASKER. Powered by ASKER.
+          files: desktop/dist/PinaPos-Setup-${{ env.VER }}.exe
