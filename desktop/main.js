@@ -9,6 +9,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, shell } = 
 const fs = require('fs');
 const path = require('path');
 const { createStore } = require('./store');
+const serial = require('./serial');
 
 const ORIGIN = 'app://pinapos';
 const HOME = ORIGIN + '/kasirku/index.html';
@@ -39,7 +40,7 @@ async function serve(request) {
   catch (e) { return new Response('', { status: 404 }); }
 }
 
-const external = url => { if (/^(https?|mailto):/i.test(String(url))) { shell.openExternal(String(url)); } };
+const external = url => { if (/^(https?|mailto):/i.test(String(url)) || url === 'ms-settings:bluetooth') { shell.openExternal(String(url)); } };
 const fromApp = e => !!e.senderFrame && e.senderFrame.url.startsWith(ORIGIN + '/kasirku/');
 
 /* ---------- cetak: dokumen dimuat di jendela tersembunyi ---------- */
@@ -88,6 +89,14 @@ function wireIpc() {
     printChain = run.catch(() => {});
     return run;
   });
+  ipcMain.handle('btPorts', e => (fromApp(e) ? serial.list() : { ok: false, error: 'ditolak', list: [] }));
+  // satu per satu: port COM tidak bisa dibuka dua kali sekaligus
+  ipcMain.handle('btSend', (e, port, data) => {
+    if (!fromApp(e)) { return { ok: false, error: 'ditolak' }; }
+    const run = printChain.then(() => serial.send(port, data));
+    printChain = run.catch(() => {});
+    return run;
+  });
   ipcMain.handle('openExternal', (e, url) => { if (fromApp(e)) { external(url); } });
   ipcMain.handle('openDataFolder', e => (fromApp(e) ? shell.openPath(store.dir) : ''));
 }
@@ -123,6 +132,7 @@ function createWindow() {
     icon: path.join(ROOT, 'kasirku', 'icons', 'icon-512.png'), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
+  win.on('page-title-updated', e => e.preventDefault());   // judul jendela tetap "PinaPos"
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN + '/kasirku/')) { e.preventDefault(); external(url); } });

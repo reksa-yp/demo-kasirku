@@ -2668,7 +2668,10 @@ function confirmBox(o) {
 
 /* ---------- cetak (struk, invoice, laporan) ---------- */
 function printDoc(html, pageCss) {
-  if (DESKTOP) { return deskPrint(html, pageCss); }
+  if (DESKTOP) {
+    if (PRN.mode() === 'com' && /class="receipt\b/.test(html)) { return printThermalHtml(html, /class="receipt w58\b/.test(html) ? 58 : 80); }
+    return deskPrint(html, pageCss);
+  }
   if (ANDROID && ABT.ok && /class="receipt\b/.test(html) && PRN.mode() !== 'browser') { return printThermalHtml(html, /class="receipt w58\b/.test(html) ? 58 : 80); }
   if (ANDROID && ANDROID.print) {
     // Aplikasi Android: kirim dokumen lengkap ke layanan cetak Android (printer, RawBT, atau Simpan PDF)
@@ -2788,12 +2791,14 @@ const PRN_PFX = 'ksr_';
 const PRN = {
   mode() {
     const m = store.get(PRN_PFX + 'prn_mode');
-    if (DESKTOP) { return m === 'win' ? 'win' : 'browser'; }
+    if (DESKTOP) { return m === 'win' || m === 'com' ? m : 'browser'; }
     if (ABT.ok) { return m === 'rawbt' || m === 'browser' ? m : 'abt'; }   // APK: Bluetooth langsung via aplikasi (bawaan)
     return m === 'bt' || m === 'rawbt' ? m : 'browser';
   },
   setMode(m) { store.set(PRN_PFX + 'prn_mode', m); },
   winName() { return store.get(PRN_PFX + 'prn_win') || ''; },
+  comPort() { return store.get(PRN_PFX + 'prn_com') || ''; },
+  comName() { return store.get(PRN_PFX + 'prn_com_name') || this.comPort(); },
   cols() { return Number(store.get(PRN_PFX + 'prn_cols')) || 0; },
   logo() { return store.get(PRN_PFX + 'prn_logo') !== '0'; }
 };
@@ -3057,6 +3062,7 @@ async function printThermalHtml(html, paper) {
   const mode = PRN.mode();
   try {
     if (mode === 'abt' && !ABT.addr()) { if (!document.getElementById('prnDetail')) { openPrinterSetup(); } throw new Error('Pilih dulu printer Bluetooth Anda.'); }
+    if (mode === 'com' && !PRN.comPort()) { if (!document.getElementById('prnDetail')) { openPrinterSetup(); } throw new Error('Pilih dulu printer Bluetooth Anda.'); }
     if (mode === 'bt') {
       if (!BT.supported()) { throw new Error(btUnsupportedMsg()); }
       if (!BT.device) { await BT.restore(); }
@@ -3064,6 +3070,13 @@ async function printThermalHtml(html, paper) {
     }
     const bytes = await escFromReceiptHtml(html, paper);
     if (mode === 'rawbt') { rawbtSend(bytes); return; }
+    if (mode === 'com') {
+      let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) { bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); }
+      toast('Mengirim ke ' + PRN.comName() + '…');
+      const r = await DESKTOP.btSend(PRN.comPort(), btoa(bin));
+      if (!r.ok) { throw new Error('Gagal mencetak ke ' + PRN.comName() + ': ' + r.error + ' Pastikan printer menyala, dekat, dan port yang dipilih benar.'); }
+      toast('Struk terkirim ke printer.', 'ok'); return;
+    }
     if (mode === 'abt') { toast('Mengirim ke ' + ABT.name() + '…'); await ABT.send(bytes); toast('Struk terkirim ke printer.', 'ok'); return; }
     toast('Mengirim ke ' + BT.name() + '…');
     await BT.write(bytes);
@@ -3072,14 +3085,15 @@ async function printThermalHtml(html, paper) {
     toast(e.message || String(e), 'err');
   }
 }
-function prnModeLabel() { return { abt: 'Bluetooth (printer terpasang di HP)', bt: 'Bluetooth langsung', rawbt: 'Aplikasi RawBT', browser: DESKTOP ? 'Dialog cetak Windows' : 'Dialog cetak browser', win: 'Cetak langsung: ' + (PRN.winName() || 'belum dipilih') }[PRN.mode()]; }
+function prnModeLabel() { return { abt: 'Bluetooth (printer terpasang di HP)', bt: 'Bluetooth langsung', rawbt: 'Aplikasi RawBT', browser: DESKTOP ? 'Dialog cetak Windows' : 'Dialog cetak browser', win: 'Cetak langsung: ' + (PRN.winName() || 'belum dipilih'), com: 'Bluetooth: ' + (PRN.comPort() ? PRN.comName() : 'belum dipilih') }[PRN.mode()]; }
 
 /* ----- jendela pengaturan printer (bisa dibuka kasir maupun admin) ----- */
 function openPrinterSetup() {
   const m = openModal({
     title: 'Printer struk', size: 'wide',
     body: '<div class="field"><span class="field-label">Cara mencetak struk di perangkat ini</span><div class="rc-paper-options">' +
-      (DESKTOP ? '<label class="rc-paper-option"><input type="radio" name="prnMode" value="win"> <span><b>Cetak langsung ke printer</b><small>Struk keluar tanpa dialog. Pasang dulu driver printer thermal di Windows.</small></span></label>' +
+      (DESKTOP ? '<label class="rc-paper-option"><input type="radio" name="prnMode" value="com"> <span><b>Printer Bluetooth (langsung)</b><small>Printer thermal Bluetooth yang sudah di-pairing di Windows. Tanpa driver.</small></span></label>' +
+        '<label class="rc-paper-option"><input type="radio" name="prnMode" value="win"> <span><b>Printer terpasang di Windows (USB / jaringan)</b><small>Struk keluar tanpa dialog. Pasang dulu driver printer di Windows.</small></span></label>' +
         '<label class="rc-paper-option"><input type="radio" name="prnMode" value="browser"> <span><b>Dialog cetak Windows</b><small>Pilih printer setiap kali mencetak, atau simpan PDF.</small></span></label>' :
       (ABT.ok ? '<label class="rc-paper-option"><input type="radio" name="prnMode" value="abt"> <span><b>Printer Bluetooth (langsung dari aplikasi)</b><small>Pilih printer thermal yang sudah di-pairing di Setelan Bluetooth HP. Tanpa aplikasi tambahan.</small></span></label>' : '<label class="rc-paper-option"><input type="radio" name="prnMode" value="bt"> <span><b>Printer Bluetooth langsung</b><small>Chrome Android / Windows. Untuk printer thermal Bluetooth (BLE), tanpa aplikasi tambahan.</small></span></label>') +
       '<label class="rc-paper-option"><input type="radio" name="prnMode" value="rawbt"> <span><b>Lewat aplikasi RawBT (Android)</b><small>Untuk printer yang hanya Bluetooth Classic dan tidak muncul di mode di atas.</small></span></label>' +
@@ -3094,7 +3108,6 @@ function openPrinterSetup() {
   const q = s => $(s, m.el);
   q('input[name="prnMode"][value="' + PRN.mode() + '"]').checked = true;
   q('#prnPaper').value = String(S.paper); q('#prnCols').value = String(PRN.cols()); q('#prnLogo').checked = PRN.logo();
-  if (DESKTOP) { q('#prnCols').closest('label').hidden = true; q('#prnLogo').closest('label').style.display = 'none'; }
   const tips = '<details style="margin-top:10px"><summary><b>Printer tidak muncul?</b></summary><ul class="muted" style="margin:8px 0 0;padding-left:20px;line-height:1.55">' +
     '<li>Nyalakan Bluetooth <b>dan Lokasi</b> di HP, lalu izinkan Chrome mengakses "Perangkat sekitar" (Setelan → Aplikasi → Chrome → Izin).</li>' +
     '<li>Buka di <b>Google Chrome</b>, bukan browser bawaan WhatsApp/Facebook.</li>' +
@@ -3104,6 +3117,24 @@ function openPrinterSetup() {
   const draw = () => {
     const mode = q('input[name="prnMode"]:checked').value, box = q('#prnDetail');
     if (DESKTOP) {
+      const esc_ = mode === 'com';   // lebar karakter & logo hanya untuk perintah ESC/POS
+      q('#prnCols').closest('label').hidden = !esc_; q('#prnLogo').closest('label').style.display = esc_ ? 'flex' : 'none';
+      if (mode === 'com') {
+        box.innerHTML = '<p class="page-note" style="margin:0">Membaca daftar perangkat…</p>';
+        DESKTOP.btPorts().then(r => {
+          if (q('input[name="prnMode"]:checked').value !== 'com') { return; }
+          const cur = PRN.comPort(), list = r.list.slice();
+          if (cur && !list.some(d => d.port === cur)) { list.push({ port: cur, label: PRN.comName() + ' — tidak terdeteksi' }); }
+          box.innerHTML = (!r.ok ? '<p class="page-note" style="margin:0 0 10px">⚠ Gagal membaca daftar port: ' + esc(r.error) + '</p>' : '') +
+            (list.length ? '<label class="field"><span>Printer Bluetooth (port COM)</span><select id="prnCom"><option value="">— pilih printer —</option>' + list.map(d => '<option value="' + esc(d.port) + '"' + (d.port === cur ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select></label>' : '<p class="page-note" style="margin:0">Belum ada printer Bluetooth yang terdeteksi.</p>') +
+            '<div class="actions"><button type="button" class="btn" id="prnReload">Muat ulang daftar</button><button type="button" class="btn" id="prnBtSet">Buka setelan Bluetooth</button></div>' +
+            '<ol class="muted" style="margin:10px 0 0;padding-left:20px;line-height:1.55"><li>Nyalakan printer, buka setelan Bluetooth Windows, lalu <b>tambahkan perangkat</b> (PIN biasanya 0000 atau 1234).</li><li>Kembali ke sini, tekan <b>Muat ulang daftar</b>, pilih printernya.</li><li>Tekan <b>Tes cetak</b>.</li></ol>';
+          if (q('#prnCom')) { q('#prnCom').onchange = e => { const o = e.target.selectedOptions[0]; store.set(PRN_PFX + 'prn_com', e.target.value); store.set(PRN_PFX + 'prn_com_name', e.target.value ? o.textContent.replace(/ — tidak terdeteksi$/, '') : ''); }; }
+          q('#prnReload').onclick = () => draw();
+          q('#prnBtSet').onclick = () => DESKTOP.openExternal('ms-settings:bluetooth');
+        });
+        return;
+      }
       if (mode !== 'win') { box.innerHTML = ''; return; }
       box.innerHTML = '<p class="page-note" style="margin:0">Membaca daftar printer…</p>';
       DESKTOP.printers().then(list => {
@@ -5222,7 +5253,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.17';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.18';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }

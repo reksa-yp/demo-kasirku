@@ -19,7 +19,7 @@
     "appId": "id.asker.pinapos.desktop",
     "productName": "PinaPos",
     "copyright": "Copyright (c) 2026 ASKER",
-    "files": ["main.js", "preload.js", "store.js", "smoke.js", "app/**/*"],
+    "files": ["main.js", "preload.js", "store.js", "serial.js", "smoke.js", "app/**/*"],
     "directories": { "output": "dist", "buildResources": "build" },
     "win": { "target": "nsis", "icon": "build/icon.png" },
     "nsis": {

@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('PinaDesktop', {
   clear: () => ipcRenderer.sendSync('store:clear'),
   printers: () => ipcRenderer.invoke('printers'),
   print: job => ipcRenderer.invoke('print', job),
+  btPorts: () => ipcRenderer.invoke('btPorts'),
+  btSend: (port, data) => ipcRenderer.invoke('btSend', port, data),
   openExternal: url => ipcRenderer.invoke('openExternal', url),
   openDataFolder: () => ipcRenderer.invoke('openDataFolder')
 });

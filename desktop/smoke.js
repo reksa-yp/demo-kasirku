@@ -62,6 +62,13 @@ exports.run = function (win, store, dir, phase) {
       check('daftarPrinter', await js('window.PinaDesktop.printers().then(l => Array.isArray(l))'));
       const p = await js("window.PinaDesktop.print({html:'<!DOCTYPE html><body><div style=\"width:58mm\">Tes struk PinaPos</div>',silent:true,device:'x',width:58})");
       check('dokumenCetak', p.ok && p.height > 0);
+      check('judulJendela', win.getTitle() === 'PinaPos');
+      const bt = await js('window.PinaDesktop.btPorts()');
+      result.ports = bt;
+      check('daftarPortBluetooth', bt.ok && Array.isArray(bt.list));
+      const bad = await js("window.PinaDesktop.btSend('COM250', btoa('tes'))");
+      result.kirimPortKosong = bad;
+      check('portTidakAda', bad.ok === false && !!bad.error);
       await new Promise(res => setTimeout(res, 800));
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'layar-' + phase + '.png'), (await win.webContents.capturePage()).toPNG());
