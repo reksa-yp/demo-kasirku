@@ -4104,8 +4104,12 @@ function orderSavedBox(o) {
 /* ---------- rekap pesanan: total per item + simpan sebagai gambar ---------- */
 const ukuranUrut = n => n.replace(/\b(small|kecil)\b/i, '1').replace(/\b(medium|sedang)\b/i, '2').replace(/\b(large|besar|jumbo)\b/i, '3');
 const tglPanjang = d => d ? new Date(d + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+/* Jasa (mis. ongkos kirim) tidak perlu dibuat, jadi tidak dicantumkan di rekap. */
+const itemJasa = i => (S.products.find(p => p.id === i.product_id) || i).type === 'jasa';
 function rekapData(due) {
+  /* bill = total tagihan pesanan, tetap termasuk jasa. Pesanan yang isinya jasa saja dilewati. */
   const orders = S.ord.list.filter(o => o.status === 'baru' && (!due || o.due_date === due))
+    .map(o => Object.assign({}, o, { items: o.items.filter(i => !itemJasa(i)), bill: orderTotal(o) })).filter(o => o.items.length)
     .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')) || a.id - b.id), by = {};
   orders.forEach(o => o.items.forEach(i => {
     const k = i.product_id + '|' + i.name, r = by[k] || (by[k] = { name: i.name, unit: i.unit || 'pcs', qty: 0, n: 0 });
@@ -4144,18 +4148,60 @@ function rekapCanvases(d, withNames) {
     box(g, P, y + 4, W - 2 * P, 4, '#f2b705');
     txt(g, 'Total ' + int(d.total) + ' item · ' + d.orders.length + ' pesanan', W / 2, y + 60, '700 38px ' + F, '#f2c94c', 'center', 940);
   } });
-  if (withNames) {
+  /* Daftar nama: satu kolom bila muat di satu halaman; kalau tidak, dua kolom dan hurufnya
+     diperkecil seperlunya (paling kecil 74%). Baru dipecah halaman bila tetap tidak muat. */
+  const COLW = (W - 2 * P - 40) / 2;
+  const names = (width, k) => {
+    const out = [], nameFont = '700 ' + Math.round(34 * k) + 'px ' + F, itemFont = '400 ' + Math.round(30 * k) + 'px ' + F;
     d.orders.forEach(o => {
       const parts = [];
-      o.items.forEach(i => wrap(i.name + ' ×' + int(i.qty), 940, '400 30px ' + F).forEach(l => parts.push(l)));
+      o.items.forEach(i => wrap(i.name + ' ×' + int(i.qty), width, itemFont).forEach(l => parts.push(l)));
       for (let at = 0; at < parts.length; at += 20) {
-        const lines = parts.slice(at, at + 20), h = 70 + lines.length * 40;
-        blocks.push({ h, draw: (g, y) => {
-          txt(g, o.customer_name, P, y + 38, '700 34px ' + F, '#ffffff', 'left', 940);
-          lines.forEach((l, i) => txt(g, l, P, y + 82 + i * 40, '400 30px ' + F, '#cfe3d7'));
+        const lines = parts.slice(at, at + 20), h = Math.ceil((70 + lines.length * 40) * k);
+        out.push({ h, draw: (g, y, x = P) => {
+          txt(g, o.customer_name, x, y + 38 * k, nameFont, '#ffffff', 'left', width);
+          lines.forEach((l, i) => txt(g, l, x, y + (82 + i * 40) * k, itemFont, '#cfe3d7'));
         } });
       }
     });
+    return out;
+  };
+  const sum = list => list.reduce((a, b) => a + b.h, 0);
+  /* dua kolom berdampingan: urutan dibaca dari atas ke bawah di kiri, lalu kanan */
+  const pair = (left, right) => ({ h: Math.max(sum(left), sum(right)), draw: (g, y) => {
+    [left, right].forEach((col, c) => { let at = y; col.forEach(b => { b.draw(g, at, P + c * (COLW + 40)); at += b.h; }); });
+  } });
+  if (withNames && d.orders.length) {
+    const one = names(W - 2 * P, 1), head = sum(blocks);
+    if (head + sum(one) <= AREA) { blocks.push(...one); }
+    else {
+      let fit = null;
+      for (let k = 100; k >= 74 && !fit; k -= 2) {
+        const list = names(COLW, k / 100);
+        let best = null;
+        for (let i = 1; i <= list.length; i++) {
+          const q = pair(list.slice(0, i), list.slice(i));
+          if (!best || q.h <= best.h) { best = q; }
+        }
+        if (best && head + best.h <= AREA) { fit = best; }
+      }
+      if (fit) { blocks.push(fit); }
+      else {
+        const list = names(COLW, 0.84);
+        let at = 0, room = AREA - head;
+        const take = max => { const col = []; let h = 0; while (at < list.length && h + list[at].h <= max) { h += list[at].h; col.push(list[at++]); } return col; };
+        while (at < list.length) {
+          const before = at, left = take(room), right = take(room);
+          if (at >= list.length && at > before) {   // halaman terakhir: dua kolomnya dibuat seimbang
+            const rest = list.slice(before);
+            let best = pair(left, right);
+            for (let i = 1; i <= rest.length; i++) { const q = pair(rest.slice(0, i), rest.slice(i)); if (q.h < best.h) { best = q; } }
+            blocks.push(best);
+          } else if (at > before) { blocks.push(pair(left, right)); }
+          room = AREA;
+        }
+      }
+    }
   }
   const pages = [[]]; let used = 0;
   blocks.forEach((b, i) => {
@@ -4204,7 +4250,7 @@ function pelangganTeks(d) {
     const g = by.get(k) || { name: o.customer_name.trim(), due: o.due_date, items: new Map(), notes: [], total: 0, dp: 0 };
     o.items.forEach(i => { const key = i.product_id + '|' + i.name, r = g.items.get(key) || { name: i.name, qty: 0 }; r.qty += i.qty; g.items.set(key, r); });
     if (o.note) { g.notes.push(o.note); }
-    g.total += orderTotal(o); g.dp += o.dp_amount || 0; by.set(k, g);
+    g.total += o.bill === undefined ? orderTotal(o) : o.bill; g.dp += o.dp_amount || 0; by.set(k, g);
   });
   const out = ['*DAFTAR PESANAN*', ST().store_name || 'PinaPos', tglPanjang(d.due) || 'Semua tanggal'];
   [...by.values()].forEach((g, n) => {
@@ -4260,7 +4306,7 @@ async function rekapBox() {
     m.$$('[data-need]').forEach(b => { b.disabled = !d.orders.length; });
     m.$('#rkb').innerHTML = d.orders.length ? '<div class="pay-total"><span>' + d.orders.length + ' pesanan baru</span><strong>' + int(d.total) + ' item</strong></div>' +
       d.items.map(r => '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)"><div><b>' + esc(r.name) + '</b><br><small class="muted">dari ' + r.n + ' pesanan</small></div><b style="font-size:20px;white-space:nowrap">' + int(r.qty) + ' ' + esc(r.unit) + '</b></div>').join('')
-      : '<div class="empty"><strong>Belum ada pesanan baru</strong>Rekap hanya menghitung pesanan berstatus Baru.</div>';
+      : '<div class="empty"><strong>Belum ada pesanan baru</strong>Rekap hanya menghitung barang pada pesanan berstatus Baru (jasa tidak ikut).</div>';
   };
   m.$('#rkd').onchange = draw; m.$('[data-close2]').onclick = () => m.close();
   const now = () => rekapData(m.$('#rkd').value);
@@ -5344,7 +5390,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.20';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.21';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
