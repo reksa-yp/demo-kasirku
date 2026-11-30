@@ -42,11 +42,18 @@ function parsePorts(raw) {
   return Array.from(ports.values()).sort((x, y) => (y.bt - x.bt) || (Number(x.port.slice(3)) - Number(y.port.slice(3))));
 }
 
+const ARGS = script => ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand', Buffer.from("$ProgressPreference = 'SilentlyContinue'\n" + script, 'utf16le').toString('base64')];
+/* Pesan galat PowerShell bisa terbungkus CLIXML; ambil kalimatnya saja. */
+function cleanError(text) {
+  const t = String(text || '').replace(/#< CLIXML/g, '').replace(/<Objs[\s\S]*?(<\/Objs>|$)/g, '').replace(/<\/?(Obj|Objs|TN|MS|PR|AV|T|I64)\b[\s\S]*$/, '').replace(/^\s*Obj S=[\s\S]*$/, '').trim();
+  const m = /Exception calling "\w+" with "\d+" argument\(s\): "([\s\S]*?)"\s*$/.exec(t);
+  return (m ? m[1] : t).slice(0, 200);
+}
+
 function powershell(script, input) {
   return new Promise((resolve, reject) => {
-    const enc = Buffer.from(script, 'utf16le').toString('base64');
-    const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc], { timeout: 40000, windowsHide: true, maxBuffer: 4e6 },
-      (err, out, errOut) => { if (err) { reject(new Error(err.killed ? 'Printer tidak merespons (waktu habis).' : (String(errOut).trim() || err.message))); } else { resolve(out); } });
+    const child = execFile('powershell.exe', ARGS(script), { timeout: 40000, windowsHide: true, maxBuffer: 4e6 },
+      (err, out, errOut) => { if (err) { reject(new Error(err.killed ? 'Printer tidak merespons (waktu habis).' : (cleanError(errOut) || err.message))); } else { resolve(out); } });
     child.stdin.on('error', () => {});
     child.stdin.end(input || '');
   });
@@ -59,7 +66,7 @@ async function list() {
 async function send(port, base64) {
   if (!/^COM\d{1,3}$/.test(String(port)) || typeof base64 !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(base64) || base64.length > 4e6) { return { ok: false, error: 'Data cetak tidak valid.' }; }
   try { await powershell(SEND(port), base64); return { ok: true }; }
-  catch (e) { return { ok: false, error: e.message.slice(0, 300) }; }
+  catch (e) { return { ok: false, error: e.message.slice(0, 200) }; }
 }
 /* ---------- scanner barcode mode serial (SPP): baca port COM terus-menerus ---------- */
 const READ = (port, parent) => [
@@ -106,8 +113,7 @@ function createReader(onEvent) {
   function open(port, my) {
     onEvent({ type: 'status', state: 'connecting', port });
     split = codeSplitter(code => { if (my === gen) { onEvent({ type: 'code', code }); } });
-    const enc = Buffer.from(READ(port, process.pid), 'utf16le').toString('base64');
-    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc], { windowsHide: true });
+    const c = spawn('powershell.exe', ARGS(READ(port, process.pid)), { windowsHide: true });
     child = c;
     let line = '', err = '', ended = false;
     c.stdout.on('data', d => {
@@ -118,7 +124,7 @@ function createReader(onEvent) {
         if (r === '#OPEN') { onEvent({ type: 'status', state: 'connected', port }); } else { split.push(Buffer.from(r, 'base64').toString('utf8')); }
       });
     });
-    c.stderr.on('data', d => { err = (err + d).slice(-300); });
+    c.stderr.on('data', d => { err = (err + d).slice(-2000); });
     const end = msg => {
       if (ended || my !== gen) { return; }
       ended = true;
@@ -126,11 +132,11 @@ function createReader(onEvent) {
       retry = setTimeout(() => { if (my === gen) { open(port, my); } }, 5000);
     };
     c.on('error', e => end(e.message));
-    c.on('close', () => end(err.trim()));
+    c.on('close', () => end(cleanError(err)));
   }
   return {
     start(port) { stop(); if (!/^COM\d{1,3}$/.test(String(port))) { return false; } open(port, gen); return true; },
     stop
   };
 }
-module.exports = { list, send, parsePorts, codeSplitter, createReader };
+module.exports = { list, send, parsePorts, codeSplitter, createReader, cleanError };

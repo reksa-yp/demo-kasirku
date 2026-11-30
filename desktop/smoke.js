@@ -68,10 +68,11 @@ exports.run = function (win, store, dir, phase) {
       check('daftarPortBluetooth', bt.ok && Array.isArray(bt.list));
       const bad = await js("window.PinaDesktop.btSend('COM250', btoa('tes'))");
       result.kirimPortKosong = bad;
-      check('portTidakAda', bad.ok === false && !!bad.error);
+      check('portTidakAda', bad.ok === false && /COM250/.test(bad.error) && !/[<>]|CLIXML/.test(bad.error));
       await js("window.__scan=[];const f=window.ksrScanner;window.ksrScanner=e=>{__scan.push(e);f&&f(e)};window.PinaDesktop.scanStart('COM250')");
       check('scannerPortTidakAda', await wait("__scan.some(e => e.state === 'error' && e.error)"));
       result.scanner = await js('__scan');
+      check('pesanScannerBersih', result.scanner.filter(e => e.state === 'error').every(e => /COM250/.test(e.error) && !/[<>]|CLIXML/.test(e.error)));
       await js('window.PinaDesktop.scanStop()');
       await new Promise(res => setTimeout(res, 800));
       fs.mkdirSync(dir, { recursive: true });
