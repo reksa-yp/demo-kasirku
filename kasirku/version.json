@@ -1,4 +1,4 @@
 {
-  "version": "1.4.20",
-  "notes": "Printer dan scanner Bluetooth di aplikasi desktop Windows"
+  "version": "1.4.21",
+  "notes": "Rekap pesanan dua kolom agar muat satu halaman, jasa tidak dicantumkan; printer dan scanner Bluetooth di desktop"
 }
