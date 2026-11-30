@@ -69,6 +69,10 @@ exports.run = function (win, store, dir, phase) {
       const bad = await js("window.PinaDesktop.btSend('COM250', btoa('tes'))");
       result.kirimPortKosong = bad;
       check('portTidakAda', bad.ok === false && !!bad.error);
+      await js("window.__scan=[];const f=window.ksrScanner;window.ksrScanner=e=>{__scan.push(e);f&&f(e)};window.PinaDesktop.scanStart('COM250')");
+      check('scannerPortTidakAda', await wait("__scan.some(e => e.state === 'error' && e.error)"));
+      result.scanner = await js('__scan');
+      await js('window.PinaDesktop.scanStop()');
       await new Promise(res => setTimeout(res, 800));
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'layar-' + phase + '.png'), (await win.webContents.capturePage()).toPNG());

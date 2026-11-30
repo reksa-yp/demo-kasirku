@@ -3439,7 +3439,7 @@ function renderShell() {
     '<button type="button" class="net" id="net" data-act="netInfo"></button>' +
     '<div class="who"><button type="button" class="who-btn" data-act="menu" aria-haspopup="menu" aria-expanded="false"><span class="ava">' + esc((u.full_name || '?')[0].toUpperCase()) + '</span><span class="w"><b>' + esc(u.full_name) + '</b><small>' + ROLE[u.role] + '</small></span><span aria-hidden="true">▾</span></button>' +
     '<div class="menu" id="menu" role="menu" hidden><button type="button" role="menuitem" data-act="pwd">Ganti password</button><button type="button" role="menuitem" data-act="theme">Ganti tema</button>' +
-    (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO && !DESKTOP ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + (IS_DEMO && u.role === 'admin' ? '<button type="button" role="menuitem" data-act="dataWipe">Kosongkan semua data</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
+    (DESKTOP ? '<button type="button" role="menuitem" data-act="scnSetup">Scanner barcode</button><button type="button" role="menuitem" data-act="prnSetup">Printer struk</button>' : '') + (canUpd() ? '<button type="button" role="menuitem" data-act="updCheck">Periksa update</button>' : '') + (IS_DEMO && !DESKTOP ? '<button type="button" role="menuitem" data-act="demoReset">Reset data demo</button>' : '') + (IS_DEMO && u.role === 'admin' ? '<button type="button" role="menuitem" data-act="dataWipe">Kosongkan semua data</button>' : '') + '<hr><button type="button" role="menuitem" data-act="logout">Keluar</button></div></div></header>' +
     '<div id="banner"></div><div class="shell" id="shell" data-nav="closed"><aside class="side" id="side" aria-label="Menu utama"><div class="side-head"><b>Menu</b><button type="button" class="side-x" data-act="closeNav" aria-label="Tutup menu">' + icon('close', 20) + '</button></div><nav id="nav"></nav><div class="side-foot">PinaPos · Powered by ASKER<br>© 2026 ASKER. All rights reserved.<br><button type="button" data-act="nav" data-v="support" style="margin-top:6px;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:700;cursor:pointer">♥ Hubungi &amp; Support Developer</button></div></aside><div class="scrim" data-act="closeNav"></div><main id="view" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navigasi utama"></nav>';
   renderBanner(); renderNet(); S.navOverlay = false; applyNav();
 }
@@ -3727,6 +3727,97 @@ function scanEnter() {
   }
   addToCart(p); S.q = ''; $('#scan').value = ''; renderCatalog();
 }
+
+/* ---------- scanner barcode (aplikasi desktop) ---------- */
+const SCN = {
+  state: '', error: '',
+  port() { return store.get('ksr_scan_com') || ''; },
+  name() { return store.get('ksr_scan_com_name') || this.port(); },
+  label() { return !this.port() ? 'Mode keyboard (USB / Bluetooth)' : 'Bluetooth serial ' + this.name() + ' — ' + (this.state === 'connected' ? 'tersambung' : this.state === 'error' ? 'terputus' : 'menyambungkan…'); }
+};
+/** Kode dari scanner. Layar tes diutamakan, lalu isian pada dialog, lalu keranjang kasir. */
+function scannerCode(code) {
+  const test = $('#scnResult');
+  if (test) { test.textContent = 'Terbaca: ' + code; scanBeep(); return; }
+  if (!S.token || !S.user) { return; }
+  const a = document.activeElement;
+  if (modals.length) {
+    if (a && a.tagName === 'INPUT' && /^(text|search)$/.test(a.type)) { a.value = code; a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); scanBeep(); }
+    return;
+  }
+  if (S.view !== 'kasir') { toast('Hasil scan: ' + code + ' (buka layar Kasir untuk menambah ke keranjang)'); return; }
+  const r = scanToCart(code); toast(r.msg, r.ok ? 'ok' : 'err'); scanBeep();
+}
+if (DESKTOP) {
+  window.ksrScanner = ev => {
+    if (ev.type === 'code') { scannerCode(ev.code); return; }
+    if (ev.port !== SCN.port()) { return; }
+    const first = ev.state === 'error' && SCN.state !== 'error' && SCN.error === '';
+    if (ev.state !== 'connecting' || !SCN.error) { SCN.state = ev.state; }
+    if (ev.state === 'error') { SCN.error = ev.error; } else if (ev.state === 'connected') { SCN.error = ''; }
+    if (first) { toast('Scanner ' + SCN.name() + ' tidak tersambung. Nyalakan scanner; aplikasi mencoba lagi otomatis.', 'err'); }
+    const el = $('#scnStatus'); if (el) { el.textContent = SCN.label() + (SCN.error ? ' (' + SCN.error + ')' : ''); }
+  };
+  if (SCN.port()) { DESKTOP.scanStart(SCN.port()); }
+  /* Scanner mode keyboard: tetap terbaca di layar Kasir walau kursor tidak berada di kotak cari. */
+  let kbd = '', kbdAt = 0;
+  document.addEventListener('keydown', e => {
+    const t = e.target, now = performance.now();
+    if (!S.user || S.view !== 'kasir' || modals.length || e.ctrlKey || e.altKey || e.metaKey || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { kbd = ''; return; }
+    if (now - kbdAt > 80) { kbd = ''; }
+    if (e.key.length === 1) { kbd += e.key; kbdAt = now; if (kbd.length > 1) { e.preventDefault(); } return; }
+    if (e.key === 'Enter' && kbd.length >= 3) { e.preventDefault(); e.stopPropagation(); const c = kbd; kbd = ''; scannerCode(c); return; }
+    if (e.key !== 'Shift') { kbd = ''; }
+  }, true);
+}
+function openScannerSetup() {
+  const m = openModal({
+    title: 'Scanner barcode', size: 'wide', dismissable: true,
+    body: '<div class="field"><span class="field-label">Jenis sambungan scanner</span><div class="rc-paper-options">' +
+      '<label class="rc-paper-option"><input type="radio" name="scnMode" value="kbd"> <span><b>Mode keyboard (USB / Bluetooth)</b><small>Paling umum. Scanner mengetik sendiri seperti keyboard.</small></span></label>' +
+      '<label class="rc-paper-option"><input type="radio" name="scnMode" value="com"> <span><b>Bluetooth serial (SPP / port COM)</b><small>Untuk scanner yang disetel ke mode SPP / Virtual COM.</small></span></label>' +
+      '</div></div><div id="scnDetail"></div>' +
+      '<div class="field" style="margin-top:12px"><span class="field-label">Tes scan</span><input id="scnTest" type="text" autocomplete="off" placeholder="Klik di sini, lalu scan sebuah barcode"><p class="scan-last" id="scnResult">Belum ada hasil scan.</p></div>',
+    foot: '<button type="button" class="btn btn-primary" data-close2>Selesai</button>'
+  });
+  m.$('[data-close2]').onclick = () => m.close();
+  const q = s => $(s, m.el);
+  const use = (port, name) => {
+    SCN.state = ''; SCN.error = '';
+    if (port) { store.set('ksr_scan_com', port); store.set('ksr_scan_com_name', name || port); DESKTOP.scanStart(port); }
+    else { store.del('ksr_scan_com'); store.del('ksr_scan_com_name'); DESKTOP.scanStop(); }
+    const el = q('#scnStatus'); if (el) { el.textContent = SCN.label(); }
+  };
+  q('#scnTest').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const c = e.target.value.trim(); e.target.value = ''; if (c) { scannerCode(c); } } });
+  const btBtn = '<button type="button" class="btn" id="scnBtSet">Buka setelan Bluetooth</button>';
+  const draw = () => {
+    const mode = q('input[name="scnMode"]:checked').value, box = q('#scnDetail');
+    const wire = () => { if (q('#scnBtSet')) { q('#scnBtSet').onclick = () => DESKTOP.openExternal('ms-settings:bluetooth'); } };
+    if (mode === 'kbd') {
+      box.innerHTML = '<ol class="muted" style="margin:0 0 10px;padding-left:20px;line-height:1.55"><li>Setel scanner ke mode <b>HID / keyboard</b> (lihat buku panduannya), lalu pairing di setelan Bluetooth Windows. Scanner USB / dongle cukup dicolok.</li><li>Pastikan scanner mengirim <b>Enter</b> setelah kode.</li><li>Coba di kotak <b>Tes scan</b> di bawah.</li></ol><div class="actions">' + btBtn + '</div>';
+      wire(); q('#scnTest').focus(); return;
+    }
+    box.innerHTML = '<p class="page-note" style="margin:0">Membaca daftar perangkat…</p>';
+    DESKTOP.btPorts().then(r => {
+      if (q('input[name="scnMode"]:checked').value !== 'com') { return; }
+      const cur = SCN.port(), list = r.list.filter(d => d.port !== PRN.comPort() || PRN.mode() !== 'com');
+      if (cur && !list.some(d => d.port === cur)) { list.push({ port: cur, label: SCN.name() + ' — tidak terdeteksi' }); }
+      box.innerHTML = (!r.ok ? '<p class="page-note" style="margin:0 0 10px">⚠ Gagal membaca daftar port: ' + esc(r.error) + '</p>' : '') +
+        '<label class="field"><span>Scanner (port COM)</span><select id="scnCom"><option value="">— pilih scanner —</option>' + list.map(d => '<option value="' + esc(d.port) + '"' + (d.port === cur ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select></label>' +
+        '<p class="muted" id="scnStatus" style="margin:0 0 10px">' + esc(cur ? SCN.label() : 'Belum ada scanner dipilih.') + '</p>' +
+        '<div class="actions"><button type="button" class="btn" id="scnRe">Sambungkan ulang</button><button type="button" class="btn" id="scnReload">Muat ulang daftar</button>' + btBtn + '</div>' +
+        '<ol class="muted" style="margin:10px 0 0;padding-left:20px;line-height:1.55"><li>Setel scanner ke mode <b>SPP / Virtual COM</b> (lihat buku panduannya).</li><li>Pairing di setelan Bluetooth Windows, tekan <b>Muat ulang daftar</b>, pilih scanner, lalu scan sebuah barcode.</li></ol>';
+      q('#scnCom').onchange = e => use(e.target.value, e.target.value ? e.target.selectedOptions[0].textContent.replace(/ — tidak terdeteksi$/, '') : '');
+      q('#scnRe').onclick = () => { if (SCN.port()) { use(SCN.port(), SCN.name()); } };
+      q('#scnReload').onclick = () => draw();
+      wire();
+    });
+  };
+  $$('input[name="scnMode"]', m.el).forEach(x => x.addEventListener('change', () => { if (x.value === 'kbd') { use(''); } draw(); }));
+  q('input[name="scnMode"][value="' + (SCN.port() ? 'com' : 'kbd') + '"]').checked = true;
+  draw();
+}
+ACT.scnSetup = () => { const mn = $('#menu'); if (mn) { mn.hidden = true; } openScannerSetup(); };
 
 function addToCart(p) {
   if (p.track_stock && stockFor(p) <= 0) { toast('Stok "' + p.name + '" habis.', 'err'); return; }
@@ -5149,7 +5240,7 @@ function viewPengaturan() {
       '<label class="field"><span>Teks kaki struk</span><input id="sFoot" type="text" maxlength="250" value="' + esc(s.receipt_footer) + '"></label>' +
       '<label class="check" style="display:flex;margin-bottom:10px"><input type="checkbox" id="sLogoRc"' + (s.show_logo_on_receipt ? ' checked' : '') + '> Tampilkan logo di struk</label>' +
       '<label class="check" style="display:flex"><input type="checkbox" id="sAuto"' + (s.auto_print ? ' checked' : '') + '> Cetak struk otomatis setelah bayar (transaksi tanpa invoice)</label>' +
-      '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="prnSetup">🖨 Atur printer' + (DESKTOP ? '' : ' (Bluetooth / RawBT)') + '</button><span class="muted">Perangkat ini: ' + prnModeLabel() + '</span></div></div></div>' +
+      '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="prnSetup">🖨 Atur printer' + (DESKTOP ? '' : ' (Bluetooth / RawBT)') + '</button>' + (DESKTOP ? '<button type="button" class="btn" data-act="scnSetup">Atur scanner</button>' : '') + '<span class="muted">Perangkat ini: ' + prnModeLabel() + '</span></div></div></div>' +
     '<p class="page-note">' + (DESKTOP ? (SY() && SY().status().connected ? 'Data tersimpan di komputer ini dan disinkronkan ke Supabase.' : 'Data tersimpan di komputer ini.') + ' Salinan harian disimpan otomatis. <button type="button" class="btn btn-sm" data-act="deskFolder">Buka folder data</button>' : IS_LOCAL ? 'Aplikasi ini berjalan tanpa server: semua data tersimpan di HP ini. Lakukan <b>Backup data</b> secara rutin.' : IS_DEMO ? (SY() && SY().status().connected ? 'Data tersimpan di browser ini dan disinkronkan ke Supabase.' : 'Mode demo: data hanya tersimpan di browser ini.') : 'Data usaha tersimpan di database MySQL <b>kasirku</b> pada server XAMPP / hosting Anda. Backup rutin lewat phpMyAdmin → Export.') + '</p></div></div>';
   $('#sPaper').value = String(s.paper_width);
   drawLogo(); drawQris(); invPreview(); bindTheme(); if (IS_DEMO) { drawSync(); } drawUpd();
@@ -5253,7 +5344,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.18';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.19';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }

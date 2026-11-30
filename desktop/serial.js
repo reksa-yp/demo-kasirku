@@ -2,7 +2,7 @@
  * Printer yang sudah di-pairing mendapat port "Standard Serial over Bluetooth link (COMx)";
  * perintah ESC/POS dikirim ke port itu memakai PowerShell (bawaan Windows, tanpa modul tambahan). */
 'use strict';
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const LIST = [
   "$ErrorActionPreference = 'SilentlyContinue'",
@@ -61,4 +61,76 @@ async function send(port, base64) {
   try { await powershell(SEND(port), base64); return { ok: true }; }
   catch (e) { return { ok: false, error: e.message.slice(0, 300) }; }
 }
-module.exports = { list, send, parsePorts };
+/* ---------- scanner barcode mode serial (SPP): baca port COM terus-menerus ---------- */
+const READ = (port, parent) => [
+  "$ErrorActionPreference = 'Stop'",
+  "try {",
+  "  $p = New-Object System.IO.Ports.SerialPort '" + port + "', 9600",
+  "  $p.Encoding = [System.Text.Encoding]::UTF8",
+  "  $p.Open()",
+  "  [Console]::Out.WriteLine('#OPEN'); [Console]::Out.Flush()",
+  "  $n = 0",
+  "  while ($true) {",
+  "    if ($p.BytesToRead -gt 0) { [Console]::Out.WriteLine([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($p.ReadExisting()))); [Console]::Out.Flush() }",
+  "    Start-Sleep -Milliseconds 40",
+  "    $n++; if ($n -ge 50) { $n = 0; if (-not (Get-Process -Id " + Number(parent) + " -ErrorAction SilentlyContinue)) { break } }",
+  "  }",
+  "  $p.Close()",
+  "} catch { [Console]::Error.Write($_.Exception.Message); exit 1 }"
+].join('\n');
+
+/* potongan data menjadi kode: dipisah CR/LF/TAB; scanner tanpa akhiran dianggap selesai setelah jeda */
+function codeSplitter(onCode, idle = 300) {
+  let buf = '', timer = null;
+  const emit = s => { const c = s.replace(/[\x00-\x1f\x7f]/g, '').trim(); if (c && c.length <= 128) { onCode(c); } };
+  return {
+    push(text) {
+      clearTimeout(timer);
+      const parts = (buf + text).split(/[\r\n\t]+/);
+      buf = parts.pop().slice(-256);
+      parts.forEach(emit);
+      if (buf) { timer = setTimeout(() => { const b = buf; buf = ''; emit(b); }, idle); }
+    },
+    stop() { clearTimeout(timer); buf = ''; }
+  };
+}
+
+/* Satu pembaca aktif. Bila sambungan putus, dicoba lagi tiap 5 detik sampai dihentikan. */
+function createReader(onEvent) {
+  let child = null, retry = null, split = null, gen = 0;
+  function stop() {
+    gen++; clearTimeout(retry);
+    if (split) { split.stop(); split = null; }
+    if (child) { child.kill(); child = null; }
+  }
+  function open(port, my) {
+    onEvent({ type: 'status', state: 'connecting', port });
+    split = codeSplitter(code => { if (my === gen) { onEvent({ type: 'code', code }); } });
+    const enc = Buffer.from(READ(port, process.pid), 'utf16le').toString('base64');
+    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc], { windowsHide: true });
+    child = c;
+    let line = '', err = '', ended = false;
+    c.stdout.on('data', d => {
+      line += d.toString('ascii');
+      const rows = line.split(/\r?\n/); line = rows.pop();
+      rows.forEach(r => {
+        if (my !== gen || !r) { return; }
+        if (r === '#OPEN') { onEvent({ type: 'status', state: 'connected', port }); } else { split.push(Buffer.from(r, 'base64').toString('utf8')); }
+      });
+    });
+    c.stderr.on('data', d => { err = (err + d).slice(-300); });
+    const end = msg => {
+      if (ended || my !== gen) { return; }
+      ended = true;
+      onEvent({ type: 'status', state: 'error', port, error: msg || 'Sambungan terputus.' });
+      retry = setTimeout(() => { if (my === gen) { open(port, my); } }, 5000);
+    };
+    c.on('error', e => end(e.message));
+    c.on('close', () => end(err.trim()));
+  }
+  return {
+    start(port) { stop(); if (!/^COM\d{1,3}$/.test(String(port))) { return false; } open(port, gen); return true; },
+    stop
+  };
+}
+module.exports = { list, send, parsePorts, codeSplitter, createReader };
