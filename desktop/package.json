@@ -1,0 +1,36 @@
+{
+  "name": "pinapos-desktop",
+  "productName": "PinaPos",
+  "version": "1.0.0",
+  "description": "PinaPos Kasir untuk Windows",
+  "author": "ASKER",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^43.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "id.asker.pinapos.desktop",
+    "productName": "PinaPos",
+    "copyright": "Copyright (c) 2026 ASKER",
+    "files": ["main.js", "preload.js", "store.js", "smoke.js", "app/**/*"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "shortcutName": "PinaPos",
+      "artifactName": "PinaPos-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": null
+  }
+}
