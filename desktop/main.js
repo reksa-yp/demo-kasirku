@@ -9,6 +9,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, shell } = 
 const fs = require('fs');
 const path = require('path');
 const { createStore } = require('./store');
+const serial = require('./serial');
 
 const ORIGIN = 'app://pinapos';
 const HOME = ORIGIN + '/kasirku/index.html';
@@ -22,6 +23,10 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 let win = null, store = null, printSeq = 0, printChain = Promise.resolve();
 const printDocs = new Map();
+// scanner barcode serial: hasil dikirim ke halaman lewat window.ksrScanner
+const scanner = serial.createReader(ev => {
+  if (win && !win.isDestroyed()) { win.webContents.executeJavaScript('window.ksrScanner && window.ksrScanner(' + JSON.stringify(ev) + ')').catch(() => {}); }
+});
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.wasm': 'application/wasm' };
@@ -39,7 +44,7 @@ async function serve(request) {
   catch (e) { return new Response('', { status: 404 }); }
 }
 
-const external = url => { if (/^(https?|mailto):/i.test(String(url))) { shell.openExternal(String(url)); } };
+const external = url => { if (/^(https?|mailto):/i.test(String(url)) || url === 'ms-settings:bluetooth') { shell.openExternal(String(url)); } };
 const fromApp = e => !!e.senderFrame && e.senderFrame.url.startsWith(ORIGIN + '/kasirku/');
 
 /* ---------- cetak: dokumen dimuat di jendela tersembunyi ---------- */
@@ -88,6 +93,16 @@ function wireIpc() {
     printChain = run.catch(() => {});
     return run;
   });
+  ipcMain.handle('btPorts', e => (fromApp(e) ? serial.list() : { ok: false, error: 'ditolak', list: [] }));
+  // satu per satu: port COM tidak bisa dibuka dua kali sekaligus
+  ipcMain.handle('btSend', (e, port, data) => {
+    if (!fromApp(e)) { return { ok: false, error: 'ditolak' }; }
+    const run = printChain.then(() => serial.send(port, data));
+    printChain = run.catch(() => {});
+    return run;
+  });
+  ipcMain.handle('scanStart', (e, port) => (fromApp(e) ? scanner.start(port) : false));
+  ipcMain.handle('scanStop', e => { if (fromApp(e)) { scanner.stop(); } });
   ipcMain.handle('openExternal', (e, url) => { if (fromApp(e)) { external(url); } });
   ipcMain.handle('openDataFolder', e => (fromApp(e) ? shell.openPath(store.dir) : ''));
 }
@@ -123,6 +138,7 @@ function createWindow() {
     icon: path.join(ROOT, 'kasirku', 'icons', 'icon-512.png'), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
+  win.on('page-title-updated', e => e.preventDefault());   // judul jendela tetap "PinaPos"
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN + '/kasirku/')) { e.preventDefault(); external(url); } });
@@ -135,7 +151,7 @@ function createWindow() {
     else if (k.control && k.key === '-') { win.webContents.setZoomLevel(Math.max(z - 0.5, -3)); e.preventDefault(); }
     else if (k.control && k.key === '0') { win.webContents.setZoomLevel(0); e.preventDefault(); }
   });
-  win.on('closed', () => { win = null; app.quit(); });
+  win.on('closed', () => { win = null; scanner.stop(); app.quit(); });
   win.loadURL(HOME);
   return win;
 }
@@ -163,5 +179,6 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     if (SMOKE) { require('./smoke').run(win, store, SMOKE, arg('smoke-phase') || '1'); }
   });
+  app.on('will-quit', () => scanner.stop());
   app.on('window-all-closed', () => {});   // keluar diatur oleh penutupan jendela utama
 }

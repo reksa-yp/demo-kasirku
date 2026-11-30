@@ -62,6 +62,18 @@ exports.run = function (win, store, dir, phase) {
       check('daftarPrinter', await js('window.PinaDesktop.printers().then(l => Array.isArray(l))'));
       const p = await js("window.PinaDesktop.print({html:'<!DOCTYPE html><body><div style=\"width:58mm\">Tes struk PinaPos</div>',silent:true,device:'x',width:58})");
       check('dokumenCetak', p.ok && p.height > 0);
+      check('judulJendela', win.getTitle() === 'PinaPos');
+      const bt = await js('window.PinaDesktop.btPorts()');
+      result.ports = bt;
+      check('daftarPortBluetooth', bt.ok && Array.isArray(bt.list));
+      const bad = await js("window.PinaDesktop.btSend('COM250', btoa('tes'))");
+      result.kirimPortKosong = bad;
+      check('portTidakAda', bad.ok === false && /COM250/.test(bad.error) && !/[<>]|CLIXML/.test(bad.error));
+      await js("window.__scan=[];const f=window.ksrScanner;window.ksrScanner=e=>{__scan.push(e);f&&f(e)};window.PinaDesktop.scanStart('COM250')");
+      check('scannerPortTidakAda', await wait("__scan.some(e => e.state === 'error' && e.error)"));
+      result.scanner = await js('__scan');
+      check('pesanScannerBersih', result.scanner.filter(e => e.state === 'error').every(e => /COM250/.test(e.error) && !/[<>]|CLIXML/.test(e.error)));
+      await js('window.PinaDesktop.scanStop()');
       await new Promise(res => setTimeout(res, 800));
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'layar-' + phase + '.png'), (await win.webContents.capturePage()).toPNG());
