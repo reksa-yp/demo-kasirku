@@ -1,4 +1,4 @@
 {
-  "version": "1.4.21",
-  "notes": "Rekap pesanan dua kolom agar muat satu halaman, jasa tidak dicantumkan; printer dan scanner Bluetooth di desktop"
+  "version": "1.4.22",
+  "notes": "Struk bisa disimpan sebagai gambar atau dikirim ke WhatsApp; gambar status mengikuti tema dan memuat logo toko."
 }

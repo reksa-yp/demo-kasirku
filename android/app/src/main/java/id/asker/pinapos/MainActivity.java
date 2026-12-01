@@ -13,6 +13,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -464,6 +465,40 @@ public class MainActivity extends Activity {
                 notifyImage(true, where);
             } catch (Exception e) {
                 notifyImage(false, "Gagal menyimpan gambar: " + e.getMessage());
+            }
+        }
+
+        /** Bagikan gambar PNG (base64), mis. struk ke WhatsApp. Kegagalan dilaporkan lewat window.ksrImage. */
+        @JavascriptInterface
+        public void shareImage(final String name, final String base64) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists()) { dir.mkdirs(); }
+                File[] old = dir.listFiles();
+                if (old != null) {
+                    // file lama dihapus setelah sehari; yang baru mungkin masih dibaca aplikasi tujuan
+                    for (File f : old) { if (System.currentTimeMillis() - f.lastModified() > 86400000L) { f.delete(); } }
+                }
+                File out = new File(dir, new File(name).getName());
+                try (FileOutputStream os = new FileOutputStream(out)) {
+                    os.write(bytes);
+                }
+                final Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
+                runOnUiThread(() -> {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType("image/png");
+                        i.putExtra(Intent.EXTRA_STREAM, uri);
+                        i.setClipData(ClipData.newRawUri("", uri));
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(i, "Kirim gambar"));
+                    } catch (Exception e) {
+                        notifyImage(false, "Gagal membagikan gambar: " + e.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                notifyImage(false, "Gagal membagikan gambar: " + e.getMessage());
             }
         }
 

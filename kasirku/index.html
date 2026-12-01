@@ -2757,6 +2757,71 @@ function receiptHtml(t, width) {
   if (t.method === 'cash') { h += row('Kembali', int(t.change)); }
   return h + '<hr class="r-sep"><div class="r-center">' + esc(s.receipt_footer) + '</div>' + receiptBrand(demoLogo) + '</div>';
 }
+/** Gambar struk (untuk dikirim lewat WhatsApp) dari HTML struk yang sama dengan yang dicetak. */
+async function receiptCanvas(html) {
+  const W = 720, P = 40, IN = W - P * 2, BASE = 29, F = '"Courier New", Courier, monospace';
+  const box = document.createElement('div'); box.innerHTML = html;
+  const root = box.querySelector('.receipt') || box, ops = [], m = document.createElement('canvas').getContext('2d');
+  let y = P;
+  const font = (size, bold) => (bold ? '700 ' : '400 ') + size + 'px ' + F;
+  const wrap = (s, f, w) => { m.font = f; const out = []; String(s).split('\n').forEach(par => { let line = ''; par.split(/\s+/).filter(Boolean).forEach(word => {
+    while (m.measureText(word).width > w) { let n = word.length - 1; while (n > 1 && m.measureText(word.slice(0, n)).width > w) { n--; } if (line) { out.push(line); line = ''; } out.push(word.slice(0, n)); word = word.slice(n); }
+    if (!line) { line = word; } else if (m.measureText(line + ' ' + word).width <= w) { line += ' ' + word; } else { out.push(line); line = word; } }); if (line) { out.push(line); } }); return out; };
+  const put = (s, f, size, x, align) => { const yy = y + size; ops.push(g => { g.font = f; g.textAlign = align; g.fillStyle = '#000'; g.fillText(s, x, yy); }); };
+  const text = el => { const c = el.cloneNode(true); c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return c.textContent.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim(); };
+  const image = async (src, maxW, maxH, gap) => { let img; try { img = await loadImg(src); } catch (e) { return; } const iw = img.naturalWidth, ih = img.naturalHeight; if (!iw || !ih) { return; }
+    const k = Math.min(maxW / iw, maxH / ih), w = iw * k, h = ih * k, yy = y; ops.push(g => g.drawImage(img, (W - w) / 2, yy, w, h)); y += h + gap; };
+  const walk = async (el, inCenter) => {
+    for (const n of Array.from(el.children)) {
+      const cl = n.classList, tag = n.tagName.toLowerCase();
+      if (tag === 'img') { if (cl.contains('r-brandlogo')) { y += 14; await image(n.getAttribute('src'), 70, 110, 6); } else { await image(n.getAttribute('src'), IN * .6, 180, 14); } continue; }
+      if (tag === 'hr') { const yy = y + 15, solid = cl.contains('solid'); ops.push(g => { g.strokeStyle = '#000'; g.lineWidth = 2; g.setLineDash(solid ? [] : [9, 7]); g.beginPath(); g.moveTo(P, yy); g.lineTo(W - P, yy); g.stroke(); g.setLineDash([]); }); y += 30; continue; }
+      if (tag === 'svg') { const s = n.cloneNode(true); s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); await image('data:image/svg+xml,' + encodeURIComponent(s.outerHTML), IN, 150, 8); continue; }
+      if (cl.contains('r-row')) {
+        const big = cl.contains('r-total'), size = big ? Math.round(BASE * 1.2) : BASE, f = font(size, big), lh = Math.round(size * 1.35);
+        const l = text(n.children[0] || n), r = n.children[1] ? text(n.children[1]) : ''; m.font = f; const rw = r ? m.measureText(r).width : 0;
+        const stack = rw > IN * .7, left = wrap(l, f, stack || !r ? IN : IN - rw - 20), y0 = y;
+        left.forEach(s => { put(s, f, size, P, 'left'); y += lh; });
+        if (r && stack) { wrap(r, f, IN).forEach(s => { put(s, f, size, W - P, 'right'); y += lh; }); } else if (r) { const end = y; y = y0; put(r, f, size, W - P, 'right'); y = Math.max(end, y0 + lh); }
+        continue;
+      }
+      const center = inCenter || cl.contains('r-center') || cl.contains('r-no') || cl.contains('r-lunas') || n.style.textAlign === 'center';
+      if (cl.contains('r-brand')) { await walk(n, true); continue; }
+      if (n.querySelector('.r-row, hr, img, svg, .r-item, .r-name')) { await walk(n, center); if (cl.contains('r-item')) { y += 6; } continue; }
+      const t = text(n); if (!t) { continue; }
+      const huge = cl.contains('r-store') || cl.contains('r-no') || cl.contains('r-lunas');
+      const size = huge ? Math.round(BASE * 1.25) : cl.contains('r-powered') ? Math.round(BASE * .85) : BASE;
+      const f = font(size, huge || cl.contains('r-name') || /bold|[6-9]00/.test(n.style.fontWeight));
+      wrap(t, f, IN).forEach(s => { put(s, f, size, center ? W / 2 : P, center ? 'center' : 'left'); y += Math.round(size * 1.35); });
+    }
+  };
+  await walk(root, false);
+  const c = document.createElement('canvas'); c.width = W; c.height = Math.ceil(y + P);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'alphabetic'; ops.forEach(op => op(g));
+  return c;
+}
+/** Simpan struk sebagai gambar (send = false) atau bagikan, mis. ke WhatsApp (send = true). */
+async function strukGambar(html, no, send) {
+  if (ANDROID && !(send ? ANDROID.shareImage : ANDROID.saveImage)) { toast('Aplikasi APK ini belum mendukung. Pasang APK PinaPos versi terbaru.', 'err'); return; }
+  try {
+    const name = 'struk-' + String(no || 'pinapos').replace(/[^A-Za-z0-9_-]+/g, '-') + '.png';
+    const data = (await receiptCanvas(html)).toDataURL('image/png'), b64 = data.slice(data.indexOf(',') + 1);
+    if (ANDROID) { if (send) { ANDROID.shareImage(name, b64); } else { ANDROID.saveImage(name, b64); } return; }
+    if (send && !DESKTOP && navigator.canShare) {
+      const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name, { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') { return; } }
+      }
+    }
+    const a = document.createElement('a'); a.href = data; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    if (send) { toast('Gambar struk diunduh. Lampirkan gambarnya di WhatsApp.', 'ok'); } else if (!DESKTOP) { toast('Gambar struk diunduh.', 'ok'); }
+  } catch (e) { toast('Gagal membuat gambar struk: ' + (e && e.message || e), 'err'); }
+}
+const STRUK_BTN = '<button type="button" class="btn" id="rcWa">Kirim WhatsApp</button><button type="button" class="btn" id="rcImg">Simpan gambar</button>';
+function bindStruk(m, html, no) {
+  m.$('#rcWa').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, true));
+  m.$('#rcImg').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, false));
+}
 function printReceipt(t) { printDoc(receiptHtml(t, S.paper), 'size:' + S.paper + 'mm auto;margin:0'); }
 /** Pilih ukuran kertas (58mm/80mm) dengan preview dahulu sebelum struk dicetak. */
 function openReceiptPreview(t) {
@@ -2767,9 +2832,10 @@ function openReceiptPreview(t) {
       '<label class="rc-paper-option"><input type="radio" name="rcPaper" value="58" ' + (paper === 58 ? 'checked' : '') + '> <span><b>58mm</b><small>Struk lebih kecil dan hemat kertas.</small></span></label>' +
       '<label class="rc-paper-option"><input type="radio" name="rcPaper" value="80" ' + (paper === 80 ? 'checked' : '') + '> <span><b>80mm</b><small>Lebih lebar, item lebih mudah dibaca.</small></span></label>' +
       '</div></div><div class="rc-note">ⓘ Pilih ukuran kertas lalu periksa preview sebelum mencetak.</div></div></div>',
-    foot: '<button class="btn" data-close2>Tutup</button><button type="button" class="btn" data-act="prnSetup" title="Atur printer struk">🖨 Printer</button><button class="btn btn-primary" id="rcPrint">Cetak Struk</button>'
+    foot: '<button class="btn" data-close2>Tutup</button><button type="button" class="btn" data-act="prnSetup" title="Atur printer struk">🖨 Printer</button>' + STRUK_BTN + '<button class="btn btn-primary" id="rcPrint">Cetak Struk</button>'
   });
   m.$('[data-close2]').onclick = () => m.close();
+  bindStruk(m, () => receiptHtml(t, 80), t.invoice_no);
   const draw = () => { $('#rcPreviewPaper', m.el).innerHTML = receiptHtml(t, paper); };
   $$('input[name="rcPaper"]', m.el).forEach(el => el.addEventListener('change', () => { paper = Number(el.value); S.paper = paper; store.set('ksr_paper', S.paper); draw(); }));
   m.$('#rcPrint').onclick = () => printDoc(receiptHtml(t, paper), 'size:' + paper + 'mm auto;margin:0');
@@ -3985,13 +4051,14 @@ function showDone(tx) {
       (inv ? '<p class="note-inv" style="margin:0 0 12px">Transaksi ini memenuhi syarat invoice (pelanggan terdaftar, ' + esc(PAY[tx.method]).toLowerCase() + ').</p>' : '') +
       '<div class="actions" style="margin-bottom:10px"><span class="muted">Struk:</span><div class="seg" role="group" aria-label="Lebar kertas struk"><button type="button" data-w="80" aria-pressed="' + (S.paper === 80) + '">80 mm</button><button type="button" data-w="58" aria-pressed="' + (S.paper === 58) + '">58 mm</button></div></div>' +
       '<div class="receipt-wrap" id="rw"></div>',
-    foot: '<button type="button" class="btn" data-act="prnSetup" title="Atur printer struk">🖨 Printer</button><button type="button" class="btn" id="prRc">Cetak struk</button>' + (inv ? '<button type="button" class="btn btn-primary" id="prInv">Invoice / PDF</button>' : '') + '<button type="button" class="btn btn-pay" id="newTx">Transaksi baru</button>',
+    foot: '<button type="button" class="btn" data-act="prnSetup" title="Atur printer struk">🖨 Printer</button><button type="button" class="btn" id="prRc">Cetak struk</button>' + STRUK_BTN + (inv ? '<button type="button" class="btn btn-primary" id="prInv">Invoice / PDF</button>' : '') + '<button type="button" class="btn btn-pay" id="newTx">Transaksi baru</button>',
     onClose() { const s = $('#scan'); if (s && window.matchMedia('(min-width:901px)').matches) { s.focus(); } }
   });
   const draw = () => { m.$('#rw').innerHTML = '<div class="paper" style="width:fit-content">' + receiptHtml(tx, S.paper) + '</div>'; };
   draw();
   m.$$('[data-w]').forEach(b => b.addEventListener('click', () => { S.paper = Number(b.dataset.w); store.set('ksr_paper', S.paper); m.$$('[data-w]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
   m.$('#prRc').onclick = () => printReceipt(tx);
+  bindStruk(m, () => receiptHtml(tx, 80), tx.invoice_no);
   if (inv) { m.$('#prInv').onclick = e => run(e.currentTarget, () => showInvoice(tx.id)); }
   m.$('#newTx').onclick = () => m.close();
   if (ST().auto_print && !inv) { setTimeout(() => printReceipt(tx), 250); }
@@ -4096,10 +4163,38 @@ function orderSavedBox(o) {
   const m = openModal({
     title: 'Pesanan tersimpan',
     body: '<p style="margin:0 0 6px"><b>' + esc(o.order_no) + '</b> · ' + esc(o.customer_name) + '</p><p class="muted" style="margin:0">Total ' + rp(orderTotal(o)) + (o.dp_amount > 0 ? ' · DP ' + rp(o.dp_amount) + ' · sisa ' + rp(Math.max(0, orderTotal(o) - o.dp_amount)) : '') + '</p>',
-    foot: '<button type="button" class="btn" data-close2>Selesai</button><button type="button" class="btn btn-primary" id="oPrint">Cetak slip</button>'
+    foot: '<button type="button" class="btn" data-close2>Selesai</button>' + STRUK_BTN + '<button type="button" class="btn btn-primary" id="oPrint">Cetak slip</button>'
   });
   m.$('[data-close2]').onclick = () => m.close();
   m.$('#oPrint').onclick = () => printOrderSlip(o);
+  bindStruk(m, () => orderSlipHtml(o, 80), o.order_no);
+}
+/* ---------- warna & logo gambar Status WA ---------- */
+/** Warna gambar mengikuti tema aplikasi; tema bawaan memakai warna asli. */
+function statusColors() {
+  const t = themeOf(ST().theme);
+  if (isDefaultTheme(t)) {
+    return { bg: '#173a2a', card: '#f6f4ec', paper: '#f6f4ec', ink: '#1b2a22', strong: '#173a2a', accent: '#f2b705', accentInk: '#173a2a', accentText: '#f2c94c', soft: '#cfe3d7', faint: '#8fb3a0', faintPaper: '#6d8377', dots: '#b9c4bd' };
+  }
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  let bg = t.bar; while (lum(bg) > .06) { bg = mixc(bg, '#000000', .15); }        // latar selalu gelap agar tulisan putih terbaca
+  let accentText = t.accent; while (contrast(accentText, bg) < 6) { accentText = mixc(accentText, '#ffffff', .15); }
+  const card = mixc('#ffffff', t.brand, .05), accentInk = contrast(bg, t.accent) >= 4.5 ? bg : contrast('#ffffff', t.accent) >= contrast('#000000', t.accent) ? '#ffffff' : '#111111';
+  return { bg, card, paper: card, ink: mixc('#1c1c1c', bg, .35), strong: bg, accent: t.accent, accentInk, accentText, soft: mixc('#ffffff', t.brand, .2), faint: mixc('#ffffff', t.brand, .45), faintPaper: mixc('#555555', t.brand, .25), dots: mixc('#c4c4c4', t.brand, .2) };
+}
+/** Muat logo toko sebagai gambar (null bila tidak ada atau gagal). */
+function statusLogo() {
+  const src = LOGO();
+  if (!src) { return Promise.resolve(null); }
+  return new Promise(res => { const i = new Image(); i.onload = () => res(i.naturalWidth ? i : null); i.onerror = () => res(null); i.src = src; });
+}
+/** Logo kecil berlatar putih di pojok kanan atas. */
+function drawStatusLogo(g, img, W) {
+  if (!img) { return; }
+  const k = Math.min(150 / img.naturalWidth, 90 / img.naturalHeight), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+  const bw = w + 24, bh = h + 24, x = W - 48 - bw, y = 104;
+  g.fillStyle = '#ffffff'; g.beginPath(); if (g.roundRect) { g.roundRect(x, y, bw, bh, 18); } else { g.rect(x, y, bw, bh); } g.fill();
+  g.drawImage(img, x + 12, y + 12, w, h);
 }
 /* ---------- rekap pesanan: total per item + simpan sebagai gambar ---------- */
 const ukuranUrut = n => n.replace(/\b(small|kecil)\b/i, '1').replace(/\b(medium|sedang)\b/i, '2').replace(/\b(large|besar|jumbo)\b/i, '3');
@@ -4120,7 +4215,8 @@ function rekapData(due) {
 }
 /** Gambar rekap ukuran Status WhatsApp (1080 x 1920). Bila tidak muat, dibagi menjadi beberapa slide.
     Nomor telepon, nomor pesanan, dan catatan sengaja tidak ditampilkan karena Status dilihat banyak kontak. */
-function rekapCanvases(d, withNames) {
+function rekapCanvases(d, withNames, logo) {
+  const C = statusColors();
   const W = 1080, H = 1920, P = 64, TOP = 150, HEAD = 220, AREA = 1780 - TOP - HEAD, F = 'Roboto, "Segoe UI", Arial, sans-serif';
   const m = document.createElement('canvas').getContext('2d');
   const wrap = (t, max, font) => {
@@ -4139,14 +4235,14 @@ function rekapCanvases(d, withNames) {
     const ln = wrap(r.name, 620, '500 40px ' + F), h = 52 + ln.length * 46;
     return { h, draw: (g, y) => {
       const mid = y + (h - 14) / 2;
-      box(g, P, y, W - 2 * P, h - 14, '#f6f4ec');
-      ln.forEach((l, i) => txt(g, l, P + 34, mid + 14 - (ln.length - 1) * 23 + i * 46, '500 40px ' + F, '#1b2a22'));
-      txt(g, int(r.qty) + ' ' + r.unit, W - P - 34, mid + 18, '700 50px ' + F, '#173a2a', 'right', 250);
+      box(g, P, y, W - 2 * P, h - 14, C.card);
+      ln.forEach((l, i) => txt(g, l, P + 34, mid + 14 - (ln.length - 1) * 23 + i * 46, '500 40px ' + F, C.ink));
+      txt(g, int(r.qty) + ' ' + r.unit, W - P - 34, mid + 18, '700 50px ' + F, C.strong, 'right', 250);
     } };
   });
   blocks.push({ h: 100, keep: true, draw: (g, y) => {
-    box(g, P, y + 4, W - 2 * P, 4, '#f2b705');
-    txt(g, 'Total ' + int(d.total) + ' item · ' + d.orders.length + ' pesanan', W / 2, y + 60, '700 38px ' + F, '#f2c94c', 'center', 940);
+    box(g, P, y + 4, W - 2 * P, 4, C.accent);
+    txt(g, 'Total ' + int(d.total) + ' item · ' + d.orders.length + ' pesanan', W / 2, y + 60, '700 38px ' + F, C.accentText, 'center', 940);
   } });
   /* Daftar nama: satu kolom bila muat di satu halaman; kalau tidak, dua kolom dan hurufnya
      diperkecil seperlunya (paling kecil 74%). Baru dipecah halaman bila tetap tidak muat. */
@@ -4160,7 +4256,7 @@ function rekapCanvases(d, withNames) {
         const lines = parts.slice(at, at + 20), h = Math.ceil((70 + lines.length * 40) * k);
         out.push({ h, draw: (g, y, x = P) => {
           txt(g, o.customer_name, x, y + 38 * k, nameFont, '#ffffff', 'left', width);
-          lines.forEach((l, i) => txt(g, l, x, y + (82 + i * 40) * k, itemFont, '#cfe3d7'));
+          lines.forEach((l, i) => txt(g, l, x, y + (82 + i * 40) * k, itemFont, C.soft));
         } });
       }
     });
@@ -4212,14 +4308,15 @@ function rekapCanvases(d, withNames) {
   return pages.map((list, n) => {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d'), tall = HEAD + list.reduce((a, b) => a + b.h, 0);
-    box(g, 0, 0, W, H, '#173a2a');
+    box(g, 0, 0, W, H, C.bg);
+    drawStatusLogo(g, logo, W);
     let y = TOP + Math.max(0, Math.round((AREA + HEAD - tall) / 2));
-    txt(g, ST().store_name || 'PinaPos', W / 2, y + 34, '500 34px ' + F, '#cfe3d7', 'center', 940);
+    txt(g, ST().store_name || 'PinaPos', W / 2, y + 34, '500 34px ' + F, C.soft, 'center', logo ? 600 : 940);
     txt(g, 'REKAP PESANAN', W / 2, y + 110, '700 68px ' + F, '#ffffff', 'center');
-    txt(g, tglPanjang(d.due) || 'Semua tanggal', W / 2, y + 164, '400 34px ' + F, '#f2c94c', 'center', 940);
+    txt(g, tglPanjang(d.due) || 'Semua tanggal', W / 2, y + 164, '400 34px ' + F, C.accentText, 'center', 940);
     y += HEAD; list.forEach(b => { b.draw(g, y); y += b.h; });
-    if (pages.length > 1) { txt(g, (n + 1) + ' / ' + pages.length, W / 2, H - 125, '700 30px ' + F, '#f2c94c', 'center'); }
-    txt(g, 'PinaPos · Support UMKM · Powered by ASKER', W / 2, H - 80, '400 26px ' + F, '#8fb3a0', 'center');
+    if (pages.length > 1) { txt(g, (n + 1) + ' / ' + pages.length, W / 2, H - 125, '700 30px ' + F, C.accentText, 'center'); }
+    txt(g, 'PinaPos · Support UMKM · Powered by ASKER', W / 2, H - 80, '400 26px ' + F, C.faint, 'center');
     return c;
   });
 }
@@ -4278,10 +4375,10 @@ function saveCatatan(d) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast('Catatan diunduh.', 'ok');
 }
-function saveRekap(d, withNames) {
+function saveRekap(d, withNames, logo) {
   if (ANDROID && !ANDROID.saveImage) { toast('Aplikasi APK ini belum bisa menyimpan gambar. Pasang APK PinaPos versi terbaru.', 'err'); return; }
   const base = rekapFile('status-pesanan', d);
-  const list = rekapCanvases(d, withNames);
+  const list = rekapCanvases(d, withNames, logo);
   list.forEach((c, i) => {
     const name = base + (list.length > 1 ? '-' + (i + 1) : '') + '.png', data = c.toDataURL('image/png');
     if (ANDROID) { ANDROID.saveImage(name, data.slice(data.indexOf(',') + 1)); return; }   // hasil lewat window.ksrImage
@@ -4311,7 +4408,7 @@ async function rekapBox() {
   m.$('#rkd').onchange = draw; m.$('[data-close2]').onclick = () => m.close();
   const now = () => rekapData(m.$('#rkd').value);
   m.$('#rkn').onchange = e => store.set('ksr_rknames', e.target.checked ? '1' : '0');
-  m.$('#rks').onclick = () => { try { saveRekap(now(), m.$('#rkn').checked); } catch (e) { toast('Gagal membuat gambar: ' + e.message, 'err'); } };
+  m.$('#rks').onclick = async () => { try { saveRekap(now(), m.$('#rkn').checked, await statusLogo()); } catch (e) { toast('Gagal membuat gambar: ' + e.message, 'err'); } };
   m.$('#rkp').onclick = () => printDoc(produksiSlipHtml(now(), S.paper), 'size:' + S.paper + 'mm auto;margin:0');
   m.$('#rkc').onclick = () => copyRekap(produksiTeks(now()));
   m.$('#rkt').onclick = () => saveCatatan(now());
@@ -4348,10 +4445,11 @@ Object.assign(ACT, {
         (o.due_date ? '<p>Diambil / dikirim: <b>' + esc(o.due_date) + '</b></p>' : '') + (o.note ? '<p>Catatan: ' + esc(o.note) + '</p>' : '') +
         '<div class="tscroll"><table class="t"><thead><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr></thead><tbody>' + o.items.map(i => '<tr><td>' + esc(i.name) + '</td><td>' + int(i.qty) + ' ' + esc(i.unit || '') + '</td><td>' + rp(i.price) + '</td><td>' + rp(i.price * i.qty) + '</td></tr>').join('') + '</tbody></table></div>' +
         '<p style="text-align:right;margin:10px 0 0"><b>Total ' + rp(orderTotal(o)) + '</b>' + (o.dp_amount > 0 ? '<br>DP ' + esc(PAY[o.dp_method] || '') + ': ' + rp(o.dp_amount) + '<br><b>Sisa ' + rp(Math.max(0, orderTotal(o) - o.dp_amount)) + '</b>' : '') + (o.invoice_no ? '<br><small class="muted">Dibayar: ' + esc(o.invoice_no) + '</small>' : '') + '</p>',
-      foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn" id="oPrint">Cetak slip</button>' + (o.status === 'baru' ? '<button type="button" class="btn btn-danger" id="oCancel">Batalkan</button><button type="button" class="btn" id="oEdit">Ubah</button><button type="button" class="btn btn-primary" id="oGo">Proses &amp; bayar</button>' : '')
+      foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn" id="oPrint">Cetak slip</button>' + STRUK_BTN + (o.status === 'baru' ? '<button type="button" class="btn btn-danger" id="oCancel">Batalkan</button><button type="button" class="btn" id="oEdit">Ubah</button><button type="button" class="btn btn-primary" id="oGo">Proses &amp; bayar</button>' : '')
     });
     m.$('[data-close2]').onclick = () => m.close();
     m.$('#oPrint').onclick = () => printOrderSlip(o);
+    bindStruk(m, () => orderSlipHtml(o, 80), o.order_no);
     if (o.status === 'baru') {
       m.$('#oEdit').onclick = () => { m.close(); editOrder(o); };
       m.$('#oGo').onclick = () => { m.close(); loadOrderToCart(o); };
@@ -4620,7 +4718,7 @@ const prodFiltered = () => {
 const tglMenu = d => new Date(d + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
 /** o: { style:'menu'|'po', items:[produk], phone, due, close }. Bila tidak muat, dibagi menjadi beberapa slide. */
 function menuCanvases(o) {
-  const W = 1080, H = 1920, P = 72, F = 'Roboto, "Segoe UI", Arial, sans-serif', po = o.style === 'po';
+  const W = 1080, H = 1920, P = 72, F = 'Roboto, "Segoe UI", Arial, sans-serif', po = o.style === 'po', C = statusColors();
   const m = document.createElement('canvas').getContext('2d');
   const width = (t, font) => { m.font = font; return m.measureText(t).width; };
   const wrap = (t, max, font) => {
@@ -4658,36 +4756,37 @@ function menuCanvases(o) {
   return pages.map((cards, n) => {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
-    box(g, 0, 0, W, H, po ? '#f6f4ec' : '#173a2a'); if (po) { box(g, 0, 0, W, head, '#173a2a'); }
-    txt(g, ST().store_name || 'PinaPos', W / 2, 190, '500 38px ' + F, '#cfe3d7', 'center', 940);
+    box(g, 0, 0, W, H, po ? C.paper : C.bg); if (po) { box(g, 0, 0, W, head, C.bg); }
+    drawStatusLogo(g, o.logo, W);
+    txt(g, ST().store_name || 'PinaPos', W / 2, 190, '500 38px ' + F, C.soft, 'center', o.logo ? 600 : 940);
     txt(g, po ? 'OPEN PRE-ORDER' : 'DAFTAR MENU', W / 2, 280, '700 ' + (po ? 76 : 84) + 'px ' + F, '#ffffff', 'center', 940);
     if (po) {
       let y = 325;
-      if (o.due) { box(g, 150, y, 780, 76, '#f2b705', 38); txt(g, 'Diambil ' + tglMenu(o.due), W / 2, y + 51, '700 38px ' + F, '#173a2a', 'center', 730); y += 130; } else { y += 50; }
-      if (o.close) { txt(g, 'Pesan paling lambat ' + o.close, W / 2, y, '400 32px ' + F, '#cfe3d7', 'center', 940); }
-    } else { box(g, W / 2 - 90, 315, 180, 8, '#f2b705', 4); }
+      if (o.due) { box(g, 150, y, 780, 76, C.accent, 38); txt(g, 'Diambil ' + tglMenu(o.due), W / 2, y + 51, '700 38px ' + F, C.accentInk, 'center', 730); y += 130; } else { y += 50; }
+      if (o.close) { txt(g, 'Pesan paling lambat ' + o.close, W / 2, y, '400 32px ' + F, C.soft, 'center', 940); }
+    } else { box(g, W / 2 - 90, 315, 180, 8, C.accent, 4); }
     let y = head + (po ? 40 : 0);
     cards.forEach(k => {
-      box(g, P, y, W - 2 * P, k.h, po ? '#ffffff' : '#f6f4ec', 24);
+      box(g, P, y, W - 2 * P, k.h, po ? '#ffffff' : C.card, 24);
       const label = k.cat.toUpperCase(), lw = Math.min(width(label, '700 34px ' + F) + 44, W - 2 * P - 64);
-      box(g, P + 32, y + 28, lw, 54, '#f2b705', 27); txt(g, label, P + 54, y + 67, '700 34px ' + F, '#173a2a', 'left', lw - 44);
+      box(g, P + 32, y + 28, lw, 54, C.accent, 27); txt(g, label, P + 54, y + 67, '700 34px ' + F, C.accentInk, 'left', lw - 44);
       let yy = y + 140;
       k.rows.forEach(r => {
-        r.lines.forEach((l, i) => txt(g, l, P + 40, yy + i * 48, '500 40px ' + F, '#1b2a22'));
+        r.lines.forEach((l, i) => txt(g, l, P + 40, yy + i * 48, '500 40px ' + F, C.ink));
         const last = yy + (r.lines.length - 1) * 48, a = P + 40 + width(r.lines[r.lines.length - 1], '500 40px ' + F) + 18, z = W - P - 40 - width(r.price, '700 40px ' + F) - 18;
-        txt(g, r.price, W - P - 40, last, '700 40px ' + F, '#173a2a', 'right');
-        if (z > a) { g.strokeStyle = '#b9c4bd'; g.lineWidth = 3; g.setLineDash([3, 10]); g.beginPath(); g.moveTo(a, last - 8); g.lineTo(z, last - 8); g.stroke(); g.setLineDash([]); }
+        txt(g, r.price, W - P - 40, last, '700 40px ' + F, C.strong, 'right');
+        if (z > a) { g.strokeStyle = C.dots; g.lineWidth = 3; g.setLineDash([3, 10]); g.beginPath(); g.moveTo(a, last - 8); g.lineTo(z, last - 8); g.stroke(); g.setLineDash([]); }
         yy += rowH(r);
       });
       y += k.h + 30;
     });
     if (o.phone) {
-      box(g, P, y + 16, W - 2 * P, 150, '#f2b705', 24);
-      txt(g, 'Pesan via WhatsApp', W / 2, y + 76, '700 40px ' + F, '#173a2a', 'center');
-      txt(g, o.phone, W / 2, y + 132, '700 42px ' + F, '#173a2a', 'center', 860);
+      box(g, P, y + 16, W - 2 * P, 150, C.accent, 24);
+      txt(g, 'Pesan via WhatsApp', W / 2, y + 76, '700 40px ' + F, C.accentInk, 'center');
+      txt(g, o.phone, W / 2, y + 132, '700 42px ' + F, C.accentInk, 'center', 860);
     }
-    if (pages.length > 1) { txt(g, (n + 1) + ' / ' + pages.length, W / 2, H - 125, '700 30px ' + F, po ? '#173a2a' : '#f2c94c', 'center'); }
-    txt(g, 'PinaPos · Support UMKM · Powered by ASKER', W / 2, H - 80, '400 26px ' + F, po ? '#6d8377' : '#8fb3a0', 'center');
+    if (pages.length > 1) { txt(g, (n + 1) + ' / ' + pages.length, W / 2, H - 125, '700 30px ' + F, po ? C.strong : C.accentText, 'center'); }
+    txt(g, 'PinaPos · Support UMKM · Powered by ASKER', W / 2, H - 80, '400 26px ' + F, po ? C.faintPaper : C.faint, 'center');
     return c;
   });
 }
@@ -4704,6 +4803,7 @@ function saveMenu(list) {
 async function menuBox() {
   const products = (await api('productList')).products;
   if (!products.length) { toast('Belum ada produk. Tambahkan produk dulu.', 'err'); return; }
+  const logo = await statusLogo();
   let opt = {}; try { opt = JSON.parse(store.get('ksr_menu') || '{}') || {}; } catch (e) { opt = {}; }
   const off = new Set(opt.off || []), today = ymdNow();
   const sorted = products.slice().sort((a, b) => String(a.category || '~').localeCompare(String(b.category || '~'), 'id') || ukuranUrut(a.name).localeCompare(ukuranUrut(b.name), 'id', { numeric: true }));
@@ -4718,7 +4818,7 @@ async function menuBox() {
     foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn btn-primary" id="msave">Simpan gambar</button>'
   });
   const boxes = m.$$('.m-list input');
-  const read = () => ({ style: m.$('#ms').value, phone: m.$('#mw').value.trim(), due: m.$('#md').value, close: m.$('#mc').value.trim(), items: sorted.filter((p, i) => boxes[i].checked) });
+  const read = () => ({ logo, style: m.$('#ms').value, phone: m.$('#mw').value.trim(), due: m.$('#md').value, close: m.$('#mc').value.trim(), items: sorted.filter((p, i) => boxes[i].checked) });
   const draw = () => {
     const o = read(), prev = m.$('#mprev');
     m.$('#mpo').hidden = o.style !== 'po'; m.$('#mn').textContent = o.items.length; m.$('#msave').disabled = !o.items.length;
@@ -5390,7 +5490,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.21';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.22';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
