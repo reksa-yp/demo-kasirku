@@ -84,6 +84,9 @@ kbd{ display:inline-block; padding:0 6px; margin-left:6px; font:600 12px/20px va
 /* ---------- form ---------- */
 .field{ display:block; margin-bottom:14px; }
 .field > span, .field-label{ display:block; margin-bottom:5px; font-size:13px; font-weight:600; color:var(--muted); }
+.pw-wrap{ position:relative; } .pw-wrap input{ width:100%; padding-right:52px !important; }
+.pw-eye{ position:absolute; top:50%; right:4px; transform:translateY(-50%); display:grid; place-items:center; width:44px; height:40px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--muted); }
+.pw-eye[aria-pressed=true]{ color:var(--brand); }
 .field small{ display:block; margin-top:4px; font-size:12px; color:var(--muted); }
 input[type=text],input[type=password],input[type=number],input[type=email],input[type=date],input[type=search],select,textarea{
   width:100%; min-height:42px; padding:8px 12px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:8px; }
@@ -3459,6 +3462,9 @@ function wipeBox() {
     setTimeout(() => location.reload(), 900);
   });
 }
+const eyeSvg = d => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const EYE_ICON = eyeSvg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+const EYE_OFF_ICON = eyeSvg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>');
 function showLogin(msg) {
   S.token = null; S.user = null; store.del('ksr_tok'); document.body.classList.remove('has-bnav', 'is-kasir', 'cart-on');
   modals.slice().forEach(m => m.close());
@@ -3471,7 +3477,8 @@ function showLogin(msg) {
     '<div class="login-card"><div class="login-brand" id="lb"><h1>Selamat datang</h1><p>Masuk untuk memulai</p></div>' +
     '<div class="form-error" id="lerr" ' + (msg ? '' : 'hidden') + '>' + esc(msg || '') + '</div><div style="height:' + (msg ? 12 : 0) + 'px"></div>' +
     '<label class="field"><span>Username</span><input id="lu" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
-    '<label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password"></label>' +
+    '<div class="field"><span><label for="lp">Password</label></span><div class="pw-wrap"><input id="lp" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">' +
+    '<button type="button" class="pw-eye" id="lpEye" aria-label="Tampilkan password" aria-pressed="false" title="Tampilkan password">' + EYE_ICON + '</button></div></div>' +
     '<button type="button" class="btn btn-primary" id="lgo" style="width:100%;min-height:46px">Masuk</button>' +
     ((IS_LOCAL || DESKTOP) && !store.get('ksr_used') ? '<div class="hint">Pertama kali memakai? Masuk dengan username <b>admin</b> dan password <b>admin123</b>, lalu segera ganti password.</div>' : '') +
     (IS_DEMO && !DESKTOP ? '<div class="hint">Akun demo — klik untuk mengisi:<br><button type="button" data-u="admin" data-p="admin123">Kasir Admin · admin</button><button type="button" data-u="kasir1" data-p="kasir123">Kasir · kasir1</button><button type="button" data-u="kasir2" data-p="kasir123">Kasir · kasir2</button></div>' : '') + '<p class="login-copy">Powered by ASKER · © 2026 ASKER</p></div></div>';
@@ -3495,7 +3502,14 @@ function showLogin(msg) {
     }
   };
   $('#lgo').onclick = go;
-  $('#login').onkeydown = e => { if (e.key === 'Enter') { go(); } };
+  $('#login').onkeydown = e => { if (e.key === 'Enter' && e.target.id !== 'lpEye') { go(); } };
+  const eye = $('#lpEye');
+  eye.onpointerdown = e => e.preventDefault();   // fokus & keyboard HP tetap di kolom password
+  eye.onclick = () => {
+    const inp = $('#lp'), show = inp.type === 'password', label = show ? 'Sembunyikan password' : 'Tampilkan password';
+    inp.type = show ? 'text' : 'password'; eye.innerHTML = show ? EYE_OFF_ICON : EYE_ICON;
+    eye.setAttribute('aria-pressed', show); eye.setAttribute('aria-label', label); eye.title = label;
+  };
   $$('.hint button').forEach(b => b.onclick = () => { $('#lu').value = b.dataset.u; $('#lp').value = b.dataset.p; $('#lgo').focus(); });
   $('#lu').focus();
 }
@@ -5539,7 +5553,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.23';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.24';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
