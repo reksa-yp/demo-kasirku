@@ -58,7 +58,6 @@ button{ cursor:pointer; }
 [hidden]{ display:none !important; }
 :focus-visible{ outline:3px solid color-mix(in srgb,var(--brand) 55%,transparent); outline-offset:1px; }
 h1,h2,h3{ margin:0; line-height:1.2; }
-kbd{ display:inline-block; padding:0 6px; margin-left:6px; font:600 12px/20px var(--font); border:1px solid currentColor; border-radius:5px; opacity:.65; }
 .muted{ color:var(--muted); } .num{ text-align:right; } .nowrap{ white-space:nowrap; } .grow{ flex:1; }
 .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 
@@ -269,9 +268,9 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .pay-btn{ width:100%; min-height:54px; font-size:18px; font-weight:800; letter-spacing:.5px; color:#fff; background:var(--pay); border:0; border-radius:10px; } .pay-btn:hover:not(:disabled){ background:var(--pay-hover); } .pay-btn:disabled{ opacity:.45; cursor:not-allowed; }
 .catalog-head{ display:flex; flex-direction:column; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); }
 .scan{ position:relative; } .scan-cam{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:38px; height:38px; padding:0; display:flex; align-items:center; justify-content:center; border:0; border-radius:10px; background:var(--brand-soft); color:var(--brand); cursor:pointer; }
-.scan .scan-cam svg, .bc-wrap .scan-cam svg{ position:static !important; left:auto !important; top:auto !important; margin:0; width:22px; height:22px; opacity:1; display:block; } .bc-wrap{ position:relative; } .bc-wrap input{ padding-right:54px; } .scan kbd{ right:50px !important; } @media (max-width:900px){ .scan kbd{ display:none; } }
+.scan .scan-cam svg, .bc-wrap .scan-cam svg{ position:static !important; left:auto !important; top:auto !important; margin:0; width:22px; height:22px; opacity:1; display:block; } .bc-wrap{ position:relative; } .bc-wrap input{ padding-right:54px; }
 #scanBox{ width:100%; min-height:260px; background:#000; border-radius:12px; overflow:hidden; } #scanBox video{ width:100% !important; } .scan-last{ margin:10px 0 0; font-weight:600; min-height:22px; } .scan-last.err{ color:var(--danger,#b42318); } .scan svg{ position:absolute; left:13px; top:13px; width:22px; height:22px; opacity:.5; pointer-events:none; }
-.scan input{ min-height:48px; padding:10px 54px 10px 44px; font-size:17px; border-width:2px; } .scan kbd{ position:absolute; right:12px; top:14px; margin:0; }
+.scan input{ min-height:48px; padding:10px 54px 10px 44px; font-size:17px; border-width:2px; }
 .cat-bar{ display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin; } .cat-bar .chip{ flex:none; }
 .product-grid{ flex:1; min-height:0; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); grid-auto-rows:min-content; gap:10px; padding:12px; align-content:start; }
 .pcard{ display:flex; flex-direction:column; gap:6px; min-height:104px; padding:11px 12px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:10px; }
@@ -657,7 +656,7 @@ button,a,label,input,select,textarea{ touch-action:manipulation; }
   .product-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:8px; }
   .pcard{ padding:8px; border-radius:14px; } .pcard .thumb{ height:46px; font-size:17px; margin-bottom:4px; }
   .pcard .nm{ font-size:14px; } .pcard .pr{ font-size:15px; } .pcard .st{ font-size:11px; }
-  .scan input{ min-height:46px; font-size:16px; padding-right:12px; } .scan kbd{ display:none; }
+  .scan input{ min-height:46px; font-size:16px; padding-right:12px; }
   .cat-bar .chip{ min-height:36px; }
   .cart-line{ padding:10px; } .qty button{ width:42px; min-height:40px; } .qty input{ width:52px; min-height:40px; }
   .lcd strong{ font-size:26px; } .pay-btn{ min-height:56px; }
@@ -3713,12 +3712,12 @@ function viewKasir() {
         '<div class="sum-row" id="rowTax" hidden><span id="taxLbl" class="muted"></span><span id="sTax"></span></div>' +
         '<div class="lcd"><span>TOTAL</span><strong id="sTotal">Rp 0</strong></div>' +
         '<div class="order-banner" id="ordBanner" hidden></div>' +
-        '<button type="button" class="pay-btn" id="payBtn" data-act="pay" disabled>BAYAR <kbd>F9</kbd></button>' +
+        '<button type="button" class="pay-btn" id="payBtn" data-act="pay" disabled>BAYAR</button>' +
         (BKSRC ? '<button type="button" class="btn order-btn" id="ordBtn" data-act="orderNew" disabled></button>' : '') +
       '</div>' +
     '</section>' +
     '<section class="catalog-panel" aria-label="Katalog produk">' +
-      '<div class="catalog-head"><div class="scan">' + ICON_SCAN + '<input id="scan" type="search" placeholder="Scan barcode atau cari produk…" autocomplete="off" aria-label="Scan barcode atau cari produk"><kbd>F2</kbd><button type="button" class="scan-cam" data-act="scanCam" aria-label="Scan barcode dengan kamera" title="Scan dengan kamera">' + ICON_CAM + '</button></div>' +
+      '<div class="catalog-head"><div class="scan">' + ICON_SCAN + '<input id="scan" type="search" placeholder="Scan barcode atau cari produk…" autocomplete="off" aria-label="Scan barcode atau cari produk"><button type="button" class="scan-cam" data-act="scanCam" aria-label="Scan barcode dengan kamera" title="Scan dengan kamera">' + ICON_CAM + '</button></div>' +
       '<div class="cat-bar" id="catBar"></div></div>' +
       '<div class="product-grid" id="grid"></div>' +
     '</section>' +
@@ -5553,7 +5552,7 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.24';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.25';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
