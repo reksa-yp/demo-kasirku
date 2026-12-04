@@ -3528,6 +3528,26 @@ async function enter() {
   Object.keys(S.sel).forEach(k => S.sel[k].clear());
   renderShell(); go(location.hash === '#kasir' || S.user.role !== 'admin' || !NET.online ? 'kasir' : 'dashboard');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
+  setTimeout(showSupportWelcome, 600);
+}
+
+/* Popup "Support Developer": tampil SEKALI saja, saat login pertama di perangkat ini. */
+function showSupportWelcome() {
+  if (store.get('ksr_supseen') || !S.user || modals.length) { return; }
+  store.set('ksr_supseen', '1');
+  const okSaw = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
+  const m = openModal({
+    title: 'Selamat datang di PinaPos 👋',
+    focus: '[data-later]',
+    body: '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
+      '<p class="muted" style="margin:0 0 12px;line-height:1.6">PinaPos gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Sifatnya sukarela dan tidak mengunci fitur apa pun.</p>' +
+      '<p class="muted" style="margin:0;font-size:13px">Menu ini juga selalu ada di <b>Hubungi &amp; Support Developer</b>.</p>',
+    foot: '<button type="button" class="btn" data-later>Nanti saja</button>' +
+      '<a class="btn" data-wa href="' + esc(devWaUrl()) + '" target="_blank" rel="noopener" style="text-decoration:none">Hubungi developer</a>' +
+      (okSaw ? '<a class="btn btn-primary" data-saw href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="text-decoration:none">Bantu Support Developer</a>' : '')
+  });
+  $('[data-later]', m.el).onclick = () => m.close();
+  $$('[data-wa],[data-saw]', m.el).forEach(a => a.addEventListener('click', () => setTimeout(() => m.close(), 150)));
 }
 
 function renderShell() {
