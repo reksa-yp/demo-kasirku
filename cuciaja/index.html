@@ -2926,6 +2926,101 @@ async function enter() {
   Object.keys(S.sel).forEach(k => S.sel[k].clear());
   renderShell(); go(location.hash === '#order' ? 'order' : (location.hash === '#kasir' || !NET.online) ? 'kasir' : 'cucian');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
+  setTimeout(showSupportWelcome, 600);
+}
+
+/* Popup "Support Developer": muncul SETIAP login sampai pengguna memasukkan kode dari developer.
+   Alur: Saweria -> kirim bukti transaksi + ID perangkat lewat WhatsApp -> developer membalas kode (dibuat dengan
+   aplikasi Generator Kode) -> pengguna memasukkan kode. Kode berlaku hanya untuk perangkat dengan ID tersebut. */
+const SUP_SECRET = 'e73050b5b4333483ea994cd6d673c5d1';
+const SUP_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function supUtf8(s) { const u = unescape(encodeURIComponent(s)), r = []; for (let i = 0; i < u.length; i++) { r.push(u.charCodeAt(i)); } return r; }
+function supSha256(by0) {
+  const by = by0.slice(), K = [], H = [];
+  for (let n = 2, c = 0; c < 64; n++) {
+    let p = true; for (let i = 2; i * i <= n; i++) { if (n % i === 0) { p = false; break; } }
+    if (p) { if (c < 8) { H[c] = (Math.pow(n, 1 / 2) * 4294967296) | 0; } K[c++] = (Math.pow(n, 1 / 3) * 4294967296) | 0; }
+  }
+  const bitLen = by.length * 8; by.push(0x80); while (by.length % 64 !== 56) { by.push(0); }
+  for (let i = 7; i >= 0; i--) { by.push(i > 3 ? 0 : (bitLen >>> (i * 8)) & 255); }
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < by.length; o += 64) {
+    const w = new Array(64);
+    for (let i = 0; i < 16; i++) { w[i] = (by[o + 4 * i] << 24) | (by[o + 4 * i + 1] << 16) | (by[o + 4 * i + 2] << 8) | by[o + 4 * i + 3]; }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  const out = []; H.forEach(x => { out.push((x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255); });
+  return out;
+}
+function supHmac(keyStr, msgStr) {
+  let k = supUtf8(keyStr); if (k.length > 64) { k = supSha256(k); } while (k.length < 64) { k.push(0); }
+  return supSha256(k.map(x => x ^ 0x5c).concat(supSha256(k.map(x => x ^ 0x36).concat(supUtf8(msgStr)))));
+}
+/* Kode untuk satu perangkat: 10 karakter dari HMAC-SHA256(rahasia, "aplikasi|ID perangkat"). */
+function supCodeFor(app, devId) { const h = supHmac(SUP_SECRET, app + '|' + devId); let o = ''; for (let i = 0; i < 10; i++) { o += SUP_ALPHA[h[i] & 31]; } return o; }
+const supNorm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const SUP_APP = 'cuciaja';
+const SUP_DONE_KEY = 'cua_supdone';
+const SUP_ID_KEY = 'cua_devid';
+const SUP_PROOF_TEXT = 'Halo! Saya sudah support anda melalui Saweria.';
+const DEV_WA = '085176968472';
+function supDevId() {
+  let id = store.get(SUP_ID_KEY);
+  if (!id || id.length !== 8 || !Array.from(id).every(c => SUP_ALPHA.indexOf(c) >= 0)) {
+    const a = new Uint8Array(8); try { crypto.getRandomValues(a); } catch (e) { for (let i = 0; i < 8; i++) { a[i] = Math.floor(Math.random() * 256); } }
+    id = Array.from(a, x => SUP_ALPHA[x & 31]).join(''); store.set(SUP_ID_KEY, id);
+  }
+  return id;
+}
+const supCodeOk = v => { const c = supNorm(v); return c.length === 10 && c === supCodeFor(SUP_APP, supDevId()); };
+
+function showSupportWelcome() {
+  if (store.get(SUP_DONE_KEY) || !S.user || modals.length) { return; }
+  const okSaw = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
+  const m = openModal({ title: 'Selamat datang di CuciAja 👋', focus: '[data-later]', body: '', foot: ' ' });
+  const body = m.$('.modal-body'), foot = m.$('.modal-foot');
+  const step1 = () => {
+    body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai CuciAja!</b></p>' +
+      '<p class="muted" style="margin:0 0 12px;line-height:1.6">CuciAja gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Sifatnya sukarela dan tidak mengunci fitur apa pun.</p>' +
+      '<p class="muted" style="margin:0;font-size:13px">Sudah support? Tekan <b>Sudah support</b>, lalu masukkan kode dari developer supaya pesan ini tidak muncul lagi.</p>';
+    foot.innerHTML = '<button type="button" class="btn" data-later>Nanti saja</button><button type="button" class="btn" data-done>Sudah support</button>' +
+      (okSaw ? '<a class="btn btn-primary" data-saw href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="text-decoration:none">Bantu Support Developer</a>' : '');
+    m.$('[data-later]').onclick = () => m.close();
+    m.$('[data-done]').onclick = step2;
+    const saw = m.$('[data-saw]'); if (saw) { saw.addEventListener('click', () => setTimeout(step2, 250)); }
+  };
+  const step2 = () => {
+    const id = supDevId(), idShow = id.slice(0, 4) + '-' + id.slice(4);
+    const waUrl = 'https://wa.me/62' + DEV_WA.replace(/^0/, '') + '?text=' + encodeURIComponent(SUP_PROOF_TEXT + '\nID perangkat: ' + idShow);
+    body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Sudah support lewat Saweria?</b></p>' +
+      '<ol class="muted" style="margin:0 0 14px;padding-left:20px;line-height:1.7"><li>Kirim bukti transaksi Saweria ke developer lewat WhatsApp. Pesan dan ID perangkat sudah disiapkan; <b>lampirkan screenshot bukti transaksi</b> sebelum mengirim.</li><li>Developer akan membalas dengan sebuah kode untuk perangkat ini. Masukkan kode itu di bawah.</li></ol>' +
+      '<p style="margin:0 0 12px"><span class="muted">ID perangkat ini</span><br><b style="font-size:20px;letter-spacing:1px;user-select:all">' + esc(idShow) + '</b></p>' +
+      '<p style="margin:0 0 14px"><a class="btn" data-wa href="' + esc(waUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">Hubungi developer via WhatsApp</a></p>' +
+      '<label class="field"><span>Kode dari developer</span><input id="supCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>' +
+      '<div class="form-error" id="supErr" hidden></div>';
+    foot.innerHTML = '<button type="button" class="btn" data-back>Kembali</button><button type="button" class="btn btn-primary" data-ok>Konfirmasi kode</button>';
+    const inp = m.$('#supCode'), err = m.$('#supErr');
+    const submit = () => {
+      if (supCodeOk(inp.value)) { store.set(SUP_DONE_KEY, '1'); toast('Terima kasih atas dukungan Anda! 💚', 'ok'); m.close(); return; }
+      err.textContent = 'Kode tidak sesuai untuk perangkat ini. Periksa lagi, atau hubungi developer lewat WhatsApp.'; err.hidden = false; inp.select();
+    };
+    m.$('[data-back]').onclick = step1;
+    m.$('[data-ok]').onclick = submit;
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 30);
+  };
+  step1();
 }
 
 function renderShell() {
