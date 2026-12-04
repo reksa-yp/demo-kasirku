@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f7d3b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Generator Kode Support</title>
+<style>
+:root{--g:#2f7d3b;--gd:#256330;--y:#f2b705;--bg:#f4f7f3;--card:#fff;--tx:#1b2a1e;--mu:#5c6b5f;--ln:#dce5dc;--err:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#111712;--card:#1a221b;--tx:#e8efe8;--mu:#9bad9e;--ln:#2b372c;--err:#ff8a80}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:520px;margin:0 auto;padding:16px 16px 40px}
+header{display:flex;align-items:center;gap:12px;margin:8px 0 18px}
+.mark{width:42px;height:42px;border-radius:12px;background:var(--g);display:grid;place-items:center;color:#fff;font-weight:800;font-size:20px}
+h1{font-size:19px;margin:0;line-height:1.2}
+.sub{color:var(--mu);font-size:13px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:16px;margin-bottom:14px}
+label.lb{display:block;font-size:13px;font-weight:600;color:var(--mu);margin:0 0 6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.seg button{padding:11px;border:1.5px solid var(--ln);background:transparent;color:var(--tx);border-radius:10px;font:inherit;font-weight:600}
+.seg button[aria-pressed=true]{border-color:var(--g);background:var(--g);color:#fff}
+input[type=text],input[type=password]{width:100%;padding:13px 14px;font:inherit;font-size:20px;letter-spacing:2px;text-transform:uppercase;border:1.5px solid var(--ln);border-radius:10px;background:transparent;color:var(--tx)}
+input[type=password]{text-transform:none;letter-spacing:1px;font-size:18px}
+input[type=text]:focus,input[type=password]:focus{outline:2px solid var(--g);border-color:var(--g)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 16px;border-radius:10px;border:1.5px solid var(--ln);background:transparent;color:var(--tx);font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.btn.p{background:var(--g);border-color:var(--g);color:#fff}
+.btn.full{width:100%}
+.err{color:var(--err);font-size:14px;margin:8px 0 0}
+.res{text-align:center}
+.res .for{color:var(--mu);font-size:13px}
+.code{font:800 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;margin:8px 0 14px;user-select:all;color:var(--g)}
+@media(prefers-color-scheme:dark){.code{color:var(--y)}}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+.h{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--ln);cursor:pointer}
+.h:first-of-type{border-top:0}
+.h b{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px}
+.h small{color:var(--mu)}
+.link{background:none;border:0;color:var(--mu);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:0}
+.note{color:var(--mu);font-size:12.5px;text-align:center;margin-top:18px;line-height:1.6}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="mark">K</div><div><h1>Generator Kode Support</h1><div class="sub">PinaPos &amp; CuciAja · Powered by ASKER</div></div></header>
+  <button type="button" class="btn full" id="install" hidden style="margin-bottom:14px">⬇ Pasang sebagai aplikasi</button>
+
+  <div class="card" id="lockCard">
+    <label class="lb" for="pw">Password generator</label>
+    <input id="pw" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    <div class="err" id="pwErr" hidden></div>
+    <div style="height:14px"></div>
+    <button type="button" class="btn p full" id="pwGo">Buka</button>
+    <p class="note" style="margin-top:12px">Password hanya perlu dimasukkan sekali di perangkat ini.</p>
+  </div>
+
+<div id="main" hidden>
+  <div class="card">
+    <label class="lb">Aplikasi</label>
+    <div class="seg" id="seg"><button type="button" data-app="pinapos" aria-pressed="true">PinaPos</button><button type="button" data-app="cuciaja" aria-pressed="false">CuciAja</button></div>
+    <label class="lb" for="id">ID perangkat (dari pesan WhatsApp pelanggan)</label>
+    <input id="id" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" maxlength="12">
+    <div class="err" id="err" hidden></div>
+    <div style="height:14px"></div>
+    <button type="button" class="btn p full" id="go">Buat kode</button>
+  </div>
+
+  <div class="card res" id="res" hidden>
+    <div class="for" id="for"></div>
+    <div class="code" id="code"></div>
+    <div class="row"><button type="button" class="btn" id="copy">Salin kode</button><button type="button" class="btn p" id="share">Kirim ke pelanggan</button></div>
+  </div>
+
+  <div class="card" id="histCard" hidden>
+    <h2>Riwayat <button type="button" class="link" id="clear">Hapus semua</button></h2>
+    <div id="hist"></div>
+  </div>
+
+  <p class="note">Kode hanya berlaku untuk perangkat dengan ID tersebut dan aplikasi yang dipilih.<br>Kunci pembuat kode tersimpan terenkripsi; setelah dibuka, ia diingat di perangkat ini saja.</p>
+  <p class="note" style="margin-top:6px"><button type="button" class="link" id="lock">Kunci aplikasi</button></p>
+</div></div>
+<script>
+let SUP_SECRET = '';
+const SUP_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function supUtf8(s) { const u = unescape(encodeURIComponent(s)), r = []; for (let i = 0; i < u.length; i++) { r.push(u.charCodeAt(i)); } return r; }
+function supSha256(by0) {
+  const by = by0.slice(), K = [], H = [];
+  for (let n = 2, c = 0; c < 64; n++) {
+    let p = true; for (let i = 2; i * i <= n; i++) { if (n % i === 0) { p = false; break; } }
+    if (p) { if (c < 8) { H[c] = (Math.pow(n, 1 / 2) * 4294967296) | 0; } K[c++] = (Math.pow(n, 1 / 3) * 4294967296) | 0; }
+  }
+  const bitLen = by.length * 8; by.push(0x80); while (by.length % 64 !== 56) { by.push(0); }
+  for (let i = 7; i >= 0; i--) { by.push(i > 3 ? 0 : (bitLen >>> (i * 8)) & 255); }
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < by.length; o += 64) {
+    const w = new Array(64);
+    for (let i = 0; i < 16; i++) { w[i] = (by[o + 4 * i] << 24) | (by[o + 4 * i + 1] << 16) | (by[o + 4 * i + 2] << 8) | by[o + 4 * i + 3]; }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  const out = []; H.forEach(x => { out.push((x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255); });
+  return out;
+}
+function supHmac(keyStr, msgStr) {
+  let k = supUtf8(keyStr); if (k.length > 64) { k = supSha256(k); } while (k.length < 64) { k.push(0); }
+  return supSha256(k.map(x => x ^ 0x5c).concat(supSha256(k.map(x => x ^ 0x36).concat(supUtf8(msgStr)))));
+}
+/* Kode untuk satu perangkat: 10 karakter dari HMAC-SHA256(rahasia, "aplikasi|ID perangkat"). */
+function supCodeFor(app, devId) { const h = supHmac(SUP_SECRET, app + '|' + devId); let o = ''; for (let i = 0; i < 10; i++) { o += SUP_ALPHA[h[i] & 31]; } return o; }
+const supNorm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+var APP_NAME = { pinapos: 'PinaPos', cuciaja: 'CuciAja' };
+var app = 'pinapos', last = null;
+var $ = function (s) { return document.querySelector(s); };
+var store = {
+  get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+function fmtCode(c) { return c.slice(0, 5) + '-' + c.slice(5); }
+function fmtId(i) { return i.slice(0, 4) + '-' + i.slice(4); }
+function validId(i) { if (i.length !== 8) { return false; } for (var k = 0; k < i.length; k++) { if (SUP_ALPHA.indexOf(i[k]) < 0) { return false; } } return true; }
+function hist() { try { return JSON.parse(store.get('gen_hist') || '[]'); } catch (e) { return []; } }
+function saveHist(h) { store.set('gen_hist', JSON.stringify(h.slice(0, 50))); }
+function setApp(a) {
+  app = a;
+  Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-app') === a ? 'true' : 'false'); });
+}
+function show(a, id, code) {
+  last = { app: a, id: id, code: code };
+  $('#for').textContent = 'Kode ' + APP_NAME[a] + ' untuk perangkat ' + fmtId(id);
+  $('#code').textContent = fmtCode(code);
+  $('#res').hidden = false;
+}
+function renderHist() {
+  var h = hist(), box = $('#hist'); box.innerHTML = ''; $('#histCard').hidden = !h.length;
+  h.forEach(function (x) {
+    var d = document.createElement('div'); d.className = 'h';
+    var l = document.createElement('div'), r = document.createElement('div');
+    l.innerHTML = '<b></b><br><small></small>'; l.querySelector('b').textContent = fmtId(x.id); l.querySelector('small').textContent = APP_NAME[x.app] + ' · ' + x.t;
+    r.innerHTML = '<b></b>'; r.querySelector('b').textContent = fmtCode(x.code);
+    d.appendChild(l); d.appendChild(r);
+    d.onclick = function () { setApp(x.app); $('#id').value = fmtId(x.id); show(x.app, x.id, x.code); window.scrollTo(0, 0); };
+    box.appendChild(d);
+  });
+}
+function generate() {
+  var id = supNorm($('#id').value), err = $('#err'); err.hidden = true;
+  if (!validId(id)) { err.textContent = 'ID perangkat harus 8 karakter huruf/angka persis seperti yang tampil di popup pelanggan (tanpa huruf O, I dan angka 0, 1).'; err.hidden = false; return; }
+  var code = supCodeFor(app, id); show(app, id, code);
+  var h = hist().filter(function (x) { return !(x.app === app && x.id === id); });
+  var n = new Date(), p = function (v) { return ('0' + v).slice(-2); };
+  h.unshift({ app: app, id: id, code: code, t: p(n.getDate()) + '/' + p(n.getMonth() + 1) + ' ' + p(n.getHours()) + ':' + p(n.getMinutes()) });
+  saveHist(h); renderHist();
+}
+Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) { b.onclick = function () { setApp(b.getAttribute('data-app')); }; });
+$('#go').onclick = generate;
+$('#id').addEventListener('keydown', function (e) { if (e.key === 'Enter') { generate(); } });
+$('#copy').onclick = function () {
+  if (!last) { return; } var t = fmtCode(last.code);
+  var ok = function () { $('#copy').textContent = 'Tersalin ✓'; setTimeout(function () { $('#copy').textContent = 'Salin kode'; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(ok, function () { window.prompt('Salin kode ini:', t); }); } else { window.prompt('Salin kode ini:', t); }
+};
+$('#share').onclick = function () {
+  if (!last) { return; }
+  var text = 'Terima kasih sudah support ' + APP_NAME[last.app] + '! 💚\nKode untuk perangkat Anda (' + fmtId(last.id) + '):\n' + fmtCode(last.code) + '\nMasukkan kode ini di kolom "Kode dari developer" pada popup Support Developer.';
+  if (navigator.share) { navigator.share({ text: text }).catch(function () {}); } else { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
+};
+$('#clear').onclick = function () { if (window.confirm('Hapus semua riwayat kode di HP ini?')) { saveHist([]); renderHist(); } };
+renderHist();
+
+var ENC = {"salt":"enhV9Mkz2PZt1paG4wDVkw==","iv":"52J451ge9TaeclCL","ct":"hVPX454iUwlASb3D5AGfIaRv1swfgRQmXbQUYeq3fo/8tEGYGYp2An9U0YiXtIeg"};
+var CHK = 'c1ba2845';
+function b64(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) { a[i] = b.charCodeAt(i); } return a; }
+function chkOf(sec) { return supSha256(supUtf8(sec)).slice(0, 4).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+function unlockWith(pw) {
+  var s = crypto.subtle;
+  return s.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function (km) {
+    return s.deriveKey({ name: 'PBKDF2', salt: b64(ENC.salt), iterations: 250000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  }).then(function (k) { return s.decrypt({ name: 'AES-GCM', iv: b64(ENC.iv) }, k, b64(ENC.ct)); })
+    .then(function (pt) { var sec = new TextDecoder().decode(pt); return chkOf(sec) === CHK ? sec : null; })
+    .catch(function () { return null; });
+}
+function openMain() { $('#lockCard').hidden = true; $('#main').hidden = false; }
+function lockApp() { store.set('gen_secret', ''); SUP_SECRET = ''; $('#main').hidden = true; $('#lockCard').hidden = false; $('#pw').value = ''; $('#res').hidden = true; }
+function doUnlock() {
+  var err = $('#pwErr'), btn = $('#pwGo'); err.hidden = true;
+  if (!(window.crypto && crypto.subtle)) { err.textContent = 'Buka lewat alamat https:// (atau pasang sebagai aplikasi) agar bisa dipakai.'; err.hidden = false; return; }
+  btn.disabled = true; btn.textContent = 'Memeriksa…';
+  unlockWith(supNorm($('#pw').value)).then(function (sec) {
+    btn.disabled = false; btn.textContent = 'Buka';
+    if (!sec) { err.textContent = 'Password salah.'; err.hidden = false; return; }
+    SUP_SECRET = sec; store.set('gen_secret', sec); $('#pw').value = ''; openMain();
+  });
+}
+$('#pwGo').onclick = doUnlock;
+$('#pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') { doUnlock(); } });
+$('#lock').onclick = lockApp;
+(function () { var s = store.get('gen_secret'); if (s && chkOf(s) === CHK) { SUP_SECRET = s; openMain(); } })();
+
+var deferredInstall = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredInstall = e; $('#install').hidden = false; });
+window.addEventListener('appinstalled', function () { $('#install').hidden = true; deferredInstall = null; });
+$('#install').onclick = function () { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; $('#install').hidden = true; } };
+if ('serviceWorker' in navigator && location.protocol === 'https:') { navigator.serviceWorker.register('sw.js').catch(function () {}); }
+</script>
+</body>
+</html>
