@@ -586,6 +586,9 @@ input[type=text],input[type=password],input[type=number],input[type=email],input
 
 /* banner */
 .off-banner,.pwd-banner{ font-weight:500; }
+.pwd-banner.upd{ background:var(--brand); color:#fff; font-weight:700; font-size:15px; padding:11px 14px; }
+.pwd-banner.upd .btn{ background:#fff; color:var(--brand); border-color:#fff; font-weight:700; }
+.upd-pop{ text-align:center; } .upd-pop .big{ font-size:44px; line-height:1; margin:4px 0 10px; } .upd-pop .ver{ display:inline-block; font-weight:800; font-size:18px; padding:3px 12px; border-radius:999px; background:var(--brand); color:#fff; margin-bottom:10px; } .upd-pop p{ margin:0 0 8px; line-height:1.55; }
 body.local .net{ display:none !important; }
 .demo-note{ color:#3d2c00; background:#fdf3d2; }
 /* =====================================================================
@@ -645,6 +648,7 @@ button,a,label,input,select,textarea{ touch-action:manipulation; }
   .demo-note{ padding:5px 10px; font-size:12px; gap:6px; } .demo-note button{ margin-left:0; padding:2px 10px; font-size:12px; }
   .pwd-banner,.off-banner{ gap:8px; padding:6px 10px; font-size:12.5px; justify-content:space-between; flex-wrap:nowrap; text-align:left; }
   .pwd-banner .btn,.off-banner .btn{ flex:none; }
+  .pwd-banner.upd{ font-size:13.5px; padding:9px 10px; }
   .topbar{ min-height:56px; }
   .who-btn{ padding:0 6px; } .net{ padding:0 9px; }
 
@@ -3681,7 +3685,7 @@ function renderBanner() {
   const b = $('#banner'); if (!b) { return; }
   const bk = IS_LOCAL && S.user && S.user.role === 'admin' && store.get('ksr_bkdirty') === '1' && (Date.now() - Number(store.get('ksr_lastbackup') || 0) > 3 * 864e5);
   b.innerHTML = (bk ? '<div class="pwd-banner" role="status"><span><b>Data hanya ada di HP ini.</b> ' + (store.get('ksr_lastbackup') ? 'Backup terakhir ' + new Date(Number(store.get('ksr_lastbackup'))).toLocaleDateString('id-ID') + '.' : 'Belum pernah backup.') + '</span><button type="button" class="btn btn-sm" data-act="backupNow">Backup sekarang</button></div>' : '') +
-    (S.upd ? '<div class="pwd-banner" role="status"><span><b>Versi ' + esc(S.upd.version) + ' tersedia.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.desktop ? 'Download installer' : S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>' : '') +
+    (S.upd ? '<div class="pwd-banner upd" role="status"><span>🔔 <b>Update tersedia: versi ' + esc(S.upd.version) + '.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.desktop ? 'Download installer' : S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>' : '') +
     (!NET.online ? '<div class="off-banner" role="status"><span><b>Mode offline.</b> Transaksi disimpan di perangkat ini dan dikirim otomatis saat server tersambung.</span><button type="button" class="btn btn-sm" data-act="netInfo">Lihat antrean</button></div>' : '') +
     (S.defaultPw && S.user && S.user.role === 'admin' ? '<div class="pwd-banner"><span>Password akun <b>admin</b> masih bawaan (admin123).</span><button type="button" class="btn btn-sm" data-act="pwd">Ganti sekarang</button></div>' : '');
 }
@@ -5820,7 +5824,26 @@ async function checkUpdate(manual) {
     else if (!found) { toast('Sudah versi terbaru (' + (ANDROID || DESKTOP ? APP_UI_VERSION : APP_BUILD) + ').', 'ok'); }
     else if (await confirmBox({ title: 'Versi ' + found.version + ' tersedia', message: esc(found.notes || 'Perbaikan dan peningkatan.') + '<br><br>' + (found.desktop ? 'Unduh installer sekarang?' : found.apk ? 'Buka halaman download sekarang?' : 'Perbarui sekarang? Aplikasi akan dimuat ulang' + (S.user && S.cart.length ? ', <b>keranjang yang sedang dibuka akan dikosongkan</b>' : '') + '.'), ok: found.desktop ? 'Download installer' : found.apk ? 'Download APK' : 'Perbarui sekarang' })) { applyUpdate(); }
   } else if (found && !found.apk && autoUpd() && updSafe() && !updTried(found.version)) { applyUpdate(); }
+  if (!manual && found) { setTimeout(showUpdatePopup, 500); }
   return !!found;
+}
+/* Popup besar saat ada versi baru: banner kecil di atas sering terlewat.
+   Tampil bila tidak sedang ada dialog dan keranjang kosong; "Nanti saja" menunda 6 jam (per versi). */
+const updPopDue = v => { const q = String(store.get('ksr_updpop') || '').split('|'); return q[0] !== v || Date.now() - Number(q[1] || 0) > 6 * 3600e3; };
+function showUpdatePopup() {
+  const u = S.upd;
+  if (!u || !S.user || modals.length || S.cart.length || !updPopDue(u.version)) { return; }
+  if (!u.apk && autoUpd() && !updTried(u.version)) { return; }   // versi web + otomatis: sebentar lagi diperbarui sendiri
+  store.set('ksr_updpop', u.version + '|' + Date.now());
+  const what = u.desktop ? 'Unduh installer baru, tutup PinaPos, lalu jalankan installernya.' : u.apk ? 'APK baru akan diunduh lalu dipasang.' : 'Aplikasi akan dimuat ulang beberapa detik.';
+  const m = openModal({
+    title: 'Update tersedia', focus: '[data-upd-now]',
+    body: '<div class="upd-pop"><div class="big">🎉</div><div class="ver">Versi ' + esc(u.version) + '</div>' +
+      '<p><b>' + esc(u.notes || 'Perbaikan dan peningkatan.') + '</b></p><p class="muted">' + esc(what) + ' Data transaksi tidak hilang.</p></div>',
+    foot: '<button type="button" class="btn" data-upd-later>Nanti saja</button><button type="button" class="btn btn-primary" data-upd-now>' + (u.desktop ? 'Download installer' : u.apk ? 'Download APK' : 'Perbarui sekarang') + '</button>'
+  });
+  m.$('[data-upd-later]').onclick = () => m.close();
+  m.$('[data-upd-now]').onclick = () => { m.close(); applyUpdate(); };
 }
 async function applyUpdate() {
   const v = S.upd && S.upd.version; if (!v) { return; }
@@ -5847,6 +5870,7 @@ ACT.updNow = () => { applyUpdate(); };
 if (canUpd()) {
   setTimeout(() => checkUpdate(false), 4000);
   setInterval(() => checkUpdate(false), 30 * 60 * 1000);
+  setInterval(showUpdatePopup, 15000);   // cadangan: popup menunggu dialog / keranjang selesai dan login
   setInterval(() => { if (S.upd && !S.upd.apk && autoUpd() && updSafe() && !updTried(S.upd.version)) { applyUpdate(); } }, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - UPD.last > 5 * 60 * 1000) { checkUpdate(false); } });
   window.addEventListener('online', () => { if (Date.now() - UPD.last > 60 * 1000) { checkUpdate(false); } });
