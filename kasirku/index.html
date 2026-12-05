@@ -757,6 +757,7 @@ var SCHEMA = {
   TxItems: [['id','n'],['tx_id','n'],['invoice_no','s'],['date','s'],['user_id','n'],['product_id','n'],['name','s'],['type','s'],['qty','n'],['price','n'],['cost','n'],['subtotal','n']],
   Orders: [['id','n'],['order_no','s'],['date','s'],['due_date','s'],['user_id','n'],['user_name','s'],['customer_id','n'],['customer_name','s'],['customer_phone','s'],['customer_email','s'],['customer_addr','s'],['note','s'],['items','s'],['subtotal','n'],['discount_type','s'],['discount_value','n'],['status','s'],['tx_id','n'],['invoice_no','s'],['client_ref','s'],['total','n'],['dp_amount','n'],['dp_method','s']],
   StockLog: [['id','n'],['date','s'],['product_id','n'],['name','s'],['user_name','s'],['type','s'],['change','n'],['before','n'],['after','n'],['note','s']],
+  ProdCosts: [['id','n'],['date','s'],['note','s'],['amount','n'],['user_name','s'],['created_at','s']],
   Settings: [['key','s'],['value','s']],
 };
 
@@ -765,7 +766,8 @@ var SETTING_DEFAULTS = {
   bank_name: '', bank_account: '', bank_holder: '',
   tax_rate: '0', paper_width: '80', receipt_footer: 'Terima kasih atas kunjungan Anda.',
   show_logo_on_receipt: '1', auto_print: '0', inv_code: '200', inv_year: '', inv_next: '1',
-  theme_brand: '', theme_accent: '', theme_pay: '', theme_bar: ''
+  theme_brand: '', theme_accent: '', theme_pay: '', theme_bar: '',
+  cost_mode: 'item'   // 'item' = modal per produk; 'production' = modal belanja produksi (catatan bebas)
 };
 
 /* ---------------- util tanggal & angka ---------------- */
@@ -876,7 +878,8 @@ function createBackend_(P) {
       auto_print: s.auto_print === '1', inv_code: s.inv_code || '200', inv_next: next, inv_yy: yy,
       inv_preview: yy + '-' + (s.inv_code || '200') + '-' + pad_(next, 6),
       store_logo: parts.join(''), qris_ready: qrisReady,
-      theme: { brand: s.theme_brand, accent: s.theme_accent, pay: s.theme_pay, bar: s.theme_bar }
+      theme: { brand: s.theme_brand, accent: s.theme_accent, pay: s.theme_pay, bar: s.theme_bar },
+      cost_mode: s.cost_mode === 'production' ? 'production' : 'item'
     };
   }
   function invoiceEligible(t) {
@@ -1573,6 +1576,7 @@ function createBackend_(P) {
     if (p.paper_width !== undefined) { set.paper_width = Number(p.paper_width) === 58 ? '58' : '80'; }
     if (p.show_logo_on_receipt !== undefined) { set.show_logo_on_receipt = p.show_logo_on_receipt ? '1' : '0'; }
     if (p.auto_print !== undefined) { set.auto_print = p.auto_print ? '1' : '0'; }
+    if (p.cost_mode !== undefined) { set.cost_mode = p.cost_mode === 'production' ? 'production' : 'item'; }
     if (p.theme && typeof p.theme === 'object') {
       ['brand', 'accent', 'pay', 'bar'].forEach(function (k) {
         if (p.theme[k] === undefined) { return; }
@@ -1615,6 +1619,37 @@ function createBackend_(P) {
   } };
 
   /* ================================================================
+     MODAL PRODUKSI (belanja bahan, dicatat per tanggal)
+     ================================================================ */
+  A.prodCostList = { roles: ['admin'], run: function (p) {
+    var r = normRange(p), total = 0;
+    var rows = db.all('ProdCosts').filter(function (x) { return x.date >= r.from && x.date <= r.to; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; });
+    rows.forEach(function (x) { total += x.amount; });
+    return { range: r, rows: rows, total: Math.round(total * 100) / 100 };
+  } };
+  A.prodCostSave = { roles: ['admin'], write: true, run: function (p, user) {
+    var date = String(p.date || '').trim();
+    if (!isYmd_(date)) { fail('Tanggal tidak valid.'); }
+    if (date > fmtDate_(P.now())) { fail('Tanggal tidak boleh di masa depan.'); }
+    var note = str(p.note, 200, 'Keterangan', false);
+    var amount = num(p.amount, 'Nominal', 0, 1e12);
+    if (!(amount > 0)) { fail('Nominal harus lebih dari 0.'); }
+    if (p.id) {
+      var cur = db.all('ProdCosts').filter(function (x) { return x.id === Number(p.id); })[0];
+      if (!cur) { fail('Catatan modal tidak ditemukan.'); }
+      return db.update('ProdCosts', cur.id, { date: date, note: note, amount: amount });
+    }
+    return db.insert('ProdCosts', { date: date, note: note, amount: amount, user_name: user.full_name, created_at: fmtDateTime_(P.now()) });
+  } };
+  A.prodCostDelete = { roles: ['admin'], write: true, run: function (p) {
+    var id = Number(p.id);
+    if (!db.all('ProdCosts').some(function (x) { return x.id === id; })) { fail('Catatan modal tidak ditemukan.'); }
+    db.removeMany('ProdCosts', [id]);
+    return { id: id };
+  } };
+
+  /* ================================================================
      LAPORAN
      ================================================================ */
   function normRange(p) {
@@ -1641,17 +1676,20 @@ function createBackend_(P) {
   A.dashboard = { roles: ['admin'], run: function (p) {
     var r = normRange(p);
     var txs = txInRange(r), items = itemsInRange(r), cost = costByTx(items);
+    var prodMode = loadSettings().cost_mode === 'production', prodCost = 0;   // mode modal belanja produksi: laba = penjualan bersih - catatan modal
+    if (prodMode) { db.all('ProdCosts').forEach(function (x) { if (x.date >= r.from && x.date <= r.to) { prodCost += x.amount; } }); }
     var k = { sales: 0, tx: txs.length, qty: 0, profit: 0, discount: 0, tax: 0 };
     var dayMap = {}, methods = {};
     var n = diffDays_(r.from, r.to);
     for (var d = 0; d <= n; d++) { var ds = addDays_(r.from, d); dayMap[ds] = { date: ds, sales: 0, tx: 0, qty: 0 }; }
     txs.forEach(function (t) {
       k.sales += t.grand_total; k.discount += t.discount_amount; k.tax += t.tax_amount;
-      k.profit += netOf(t) - (cost[t.id] || 0);
+      k.profit += netOf(t) - (prodMode ? 0 : (cost[t.id] || 0));
       var dm = dayMap[t.date.slice(0, 10)]; dm.sales += t.grand_total; dm.tx += 1;
       var m = methods[t.method] || (methods[t.method] = { method: t.method, tx: 0, sales: 0 });
       m.tx += 1; m.sales += t.grand_total;
     });
+    if (prodMode) { k.profit -= prodCost; }
     var prod = {}, byType = { barang: { qty: 0, sales: 0 }, jasa: { qty: 0, sales: 0 } };
     items.forEach(function (i) {
       k.qty += i.qty;
@@ -1673,7 +1711,8 @@ function createBackend_(P) {
       .map(function (x) { return { id: x.id, name: x.name, stock: x.stock, min_stock: x.min_stock, unit: x.unit }; });
 
     return {
-      range: r, kpi: k, prev: { sales: prevSales, tx: ptx.length, from: pr.from, to: pr.to },
+      range: r, kpi: k, cost_mode: prodMode ? 'production' : 'item', prod_cost: Math.round(prodCost * 100) / 100,
+      prev: { sales: prevSales, tx: ptx.length, from: pr.from, to: pr.to },
       daily: Object.keys(dayMap).sort().map(function (x) { return dayMap[x]; }),
       methods: Object.keys(methods).map(function (x) { return methods[x]; }).sort(function (a, b) { return b.sales - a.sales; }),
       items: itemsOut, byType: byType, low_stock: low
@@ -3398,6 +3437,7 @@ document.addEventListener('input', e => { const t = e.target.closest('[data-inp]
 document.addEventListener('click', e => { if (!e.target.closest('.who')) { const m = $('#menu'); if (m && !m.hidden) { m.hidden = true; } } });
 
 const IC = {
+  modal: '<path d="M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M3 7l12-4v4"/><circle cx="17" cy="14" r="1"/>',
   support: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -3416,6 +3456,7 @@ const NAV = [
   { id: 'riwayat', label: 'Riwayat', g: 'Transaksi', roles: ['admin', 'kasir'] },
   { id: 'pesanan', label: 'Pesanan', g: 'Transaksi', roles: ['admin', 'kasir'], local: true },
   { id: 'dashboard', label: 'Dashboard', g: 'Laporan', roles: ['admin'] },
+  { id: 'modal', label: 'Modal Produksi', g: 'Laporan', roles: ['admin'], prod: true },
   { id: 'produk', label: 'Produk', g: 'Kelola', roles: ['admin'] },
   { id: 'pelanggan', label: 'Pelanggan', g: 'Kelola', roles: ['admin'] },
   { id: 'pengguna', label: 'Pengguna', g: 'Kelola', roles: ['admin'] },
@@ -3645,7 +3686,7 @@ function renderBanner() {
     (S.defaultPw && S.user && S.user.role === 'admin' ? '<div class="pwd-banner"><span>Password akun <b>admin</b> masih bawaan (admin123).</span><button type="button" class="btn btn-sm" data-act="pwd">Ganti sekarang</button></div>' : '');
 }
 function renderNav() {
-  const items = NAV.filter(n => n.roles.includes(S.user.role) && (!n.local || BKSRC)); let g = '', h = '';
+  const items = NAV.filter(n => n.roles.includes(S.user.role) && (!n.local || BKSRC) && (!n.prod || ST().cost_mode === 'production')); let g = '', h = '';
   items.forEach(n => {
     if (n.g !== g) { g = n.g; h += '<div class="grp">' + g + '</div>'; }
     h += '<button type="button" data-act="nav" data-v="' + n.id + '"' + (S.view === n.id ? ' aria-current="page"' : '') + '>' + icon(n.id) + '<span>' + n.label + '</span></button>';
@@ -3677,7 +3718,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modals.le
 function go(v) {
   if (S.themeDraft) { S.themeDraft = null; applyColors(ST().theme); }
   const n = NAV.find(x => x.id === v);
-  if (!n || !n.roles.includes(S.user.role) || (n.local && !BKSRC)) { v = 'kasir'; }
+  if (!n || !n.roles.includes(S.user.role) || (n.local && !BKSRC) || (n.prod && ST().cost_mode !== 'production')) { v = 'kasir'; }
   S.view = v; renderNav(); document.body.classList.toggle('is-kasir', v === 'kasir'); if (v !== 'kasir') { document.body.classList.remove('cart-on'); } S.navOverlay = false; applyNav();
   const view = $('#view'); view.scrollTop = 0; window.scrollTo(0, 0);
   try { VIEWS[v](); } catch (e) { viewError(e, () => go(v)); }
@@ -4523,6 +4564,7 @@ async function rekapBox() {
     foot: '<div class="rk-foot"><label><input type="checkbox" id="rkn"' + (store.get('ksr_rknames') === '1' ? ' checked' : '') + '> Tampilkan nama pemesan di gambar</label>' +
       '<button type="button" class="btn btn-primary" id="rks" data-need>Gambar Status WA</button><button type="button" class="btn" id="rkp" data-need>Cetak struk</button>' +
       '<button type="button" class="btn" id="rkc" data-need>Salin catatan</button><button type="button" class="btn" id="rkl" data-need>Salin per pelanggan</button><button type="button" class="btn" id="rkt" data-need>Simpan catatan (.txt)</button>' +
+      (ST().cost_mode === 'production' ? '<button type="button" class="btn" id="rkm">Catat modal produksi</button>' : '') +
       '<button type="button" class="btn" data-close2>Tutup</button></div>'
   });
   const draw = () => {
@@ -4540,6 +4582,7 @@ async function rekapBox() {
   m.$('#rkc').onclick = () => copyRekap(produksiTeks(now()));
   m.$('#rkt').onclick = () => saveCatatan(now());
   m.$('#rkl').onclick = () => copyRekap(pelangganTeks(now()), 'Daftar per pelanggan disalin');
+  if (m.$('#rkm')) { m.$('#rkm').onclick = () => prodCostForm(null, { date: m.$('#rkd').value || ymdNow(), note: 'Belanja bahan produksi' }); }
   draw();
 }
 async function viewPesanan() {
@@ -4670,6 +4713,7 @@ function presetRange(p) {
   return null;
 }
 S.dash = { preset: '7', from: presetRange('7')[0], to: presetRange('7')[1], type: 'all', q: '', data: null };
+S.cost = { preset: '7', from: presetRange('7')[0], to: presetRange('7')[1], list: null, rep: null };
 
 function rangeBar(scope) {
   const R = S[scope];
@@ -4715,7 +4759,7 @@ function drawDash() {
       '<div class="kpi dark">' + kicon('sales') + '<span>Penjualan</span><b>' + rp(k.sales) + '</b><small>' + dTxt + '</small></div>' +
       '<div class="kpi k2">' + kicon('tx') + '<span>Transaksi</span><b>' + int(k.tx) + '</b><small>Periode ' + periodTxt(D.range) + '</small></div>' +
       '<div class="kpi k3">' + kicon('qty') + '<span>Barang & jasa terjual</span><b>' + int(k.qty) + '</b><small>' + int(D.byType.barang.qty) + ' barang · ' + int(D.byType.jasa.qty) + ' jasa</small></div>' +
-      '<div class="kpi k4">' + kicon('profit') + '<span>Laba kotor</span><b>' + rp(k.profit) + '</b><small>Margin ± ' + margin + '%</small></div>' +
+      '<div class="kpi k4">' + kicon('profit') + '<span>Laba kotor</span><b>' + rp(k.profit) + '</b><small>' + (D.cost_mode === 'production' ? 'Modal produksi ' + rp(D.prod_cost) + ' · ' : '') + 'Margin ± ' + margin + '%</small></div>' +
       '<div class="kpi k5">' + kicon('avg') + '<span>Rata-rata / transaksi</span><b>' + rp(k.tx ? Math.round(k.sales / k.tx) : 0) + '</b><small>Diskon diberikan ' + rp(k.discount) + '</small></div>' +
     '</div>' +
     '<div class="cols"><div class="card"><div class="card-head"><h2>Penjualan per hari</h2></div><div class="card-body">' + barChart(D.daily) + '</div></div>' +
@@ -4736,11 +4780,11 @@ function dashItems() {
 }
 function drawDashItems() {
   const el = $('#dashItems'); if (!el) { return; }
-  const list = dashItems();
+  const list = dashItems(), PM = S.dash.data.cost_mode === 'production';
   const tq = list.reduce((a, i) => a + i.qty, 0), ts = list.reduce((a, i) => a + i.sales, 0), tp = list.reduce((a, i) => a + i.profit, 0);
-  el.innerHTML = list.length ? '<div class="tscroll scroll-y" style="max-height:440px"><table class="t"><thead><tr><th>#</th><th>Nama</th><th>Jenis</th><th class="num">Terjual</th><th class="num">Nilai jual</th><th class="num hide-sm">Laba</th></tr></thead><tbody>' +
-    list.map((i, n) => '<tr><td>' + (n + 1) + '</td><td>' + esc(i.name) + '</td><td><span class="badge ' + (i.type === 'jasa' ? 'brand' : '') + '">' + (i.type === 'jasa' ? 'Jasa' : 'Barang') + '</span></td><td class="num">' + int(i.qty) + '</td><td class="num">' + rp(i.sales) + '</td><td class="num hide-sm">' + rp(i.profit) + '</td></tr>').join('') +
-    '</tbody><tfoot><tr><td colspan="3">Total (' + list.length + ' jenis)</td><td class="num">' + int(tq) + '</td><td class="num">' + rp(ts) + '</td><td class="num">' + rp(tp) + '</td></tr></tfoot></table></div><p class="muted" style="margin:8px 16px 12px;font-size:12px">Nilai jual = harga × jumlah sebelum diskon transaksi dan pajak.</p>'
+  el.innerHTML = list.length ? '<div class="tscroll scroll-y" style="max-height:440px"><table class="t"><thead><tr><th>#</th><th>Nama</th><th>Jenis</th><th class="num">Terjual</th><th class="num">Nilai jual</th>' + (PM ? '' : '<th class="num hide-sm">Laba</th>') + '</tr></thead><tbody>' +
+    list.map((i, n) => '<tr><td>' + (n + 1) + '</td><td>' + esc(i.name) + '</td><td><span class="badge ' + (i.type === 'jasa' ? 'brand' : '') + '">' + (i.type === 'jasa' ? 'Jasa' : 'Barang') + '</span></td><td class="num">' + int(i.qty) + '</td><td class="num">' + rp(i.sales) + '</td>' + (PM ? '' : '<td class="num hide-sm">' + rp(i.profit) + '</td>') + '</tr>').join('') +
+    '</tbody><tfoot><tr><td colspan="3">Total (' + list.length + ' jenis)</td><td class="num">' + int(tq) + '</td><td class="num">' + rp(ts) + '</td>' + (PM ? '' : '<td class="num">' + rp(tp) + '</td>') + '</tr></tfoot></table></div><p class="muted" style="margin:8px 16px 12px;font-size:12px">Nilai jual = harga × jumlah sebelum diskon transaksi dan pajak.</p>'
     : '<div class="empty"><strong>Tidak ada data</strong>Belum ada barang/jasa terjual pada periode & filter ini.</div>';
 }
 
@@ -4752,9 +4796,9 @@ function printDashboard() {
   const D = S.dash.data; if (!D) { return; } const k = D.kpi;
   const rows = (arr, cols) => arr.map(r => '<tr>' + cols(r) + '</tr>').join('');
   const html = '<div class="rep">' + repHead('Rekap Penjualan', 'Periode ' + periodTxt(D.range)) +
-    '<div class="kpi-row"><div><span>Penjualan</span><b>' + rp(k.sales) + '</b></div><div><span>Transaksi</span><b>' + int(k.tx) + '</b></div><div><span>Barang & jasa terjual</span><b>' + int(k.qty) + '</b></div><div><span>Laba kotor</span><b>' + rp(k.profit) + '</b></div></div>' +
+    '<div class="kpi-row"><div><span>Penjualan</span><b>' + rp(k.sales) + '</b></div><div><span>Transaksi</span><b>' + int(k.tx) + '</b></div><div><span>Barang & jasa terjual</span><b>' + int(k.qty) + '</b></div><div><span>Laba kotor</span><b>' + rp(k.profit) + '</b></div>' + (D.cost_mode === 'production' ? '<div><span>Modal produksi</span><b>' + rp(D.prod_cost) + '</b></div>' : '') + '</div>' +
     '<h3>Metode pembayaran</h3><table><thead><tr><th>Metode</th><th class="r">Transaksi</th><th class="r">Penjualan</th></tr></thead><tbody>' + rows(D.methods, m => '<td>' + esc(PAY[m.method] || m.method) + '</td><td class="r">' + m.tx + '</td><td class="r">' + rp(m.sales) + '</td>') + '</tbody></table>' +
-    ['barang', 'jasa'].map(t => { const l = D.items.filter(i => i.type === t); return l.length ? '<h3>' + (t === 'barang' ? 'Barang terjual' : 'Jasa terjual') + '</h3><table><thead><tr><th class="c">#</th><th>Nama</th><th class="r">Terjual</th><th class="r">Nilai jual</th><th class="r">Laba</th></tr></thead><tbody>' + l.map((i, n) => '<tr><td class="c">' + (n + 1) + '</td><td>' + esc(i.name) + '</td><td class="r">' + int(i.qty) + '</td><td class="r">' + rp(i.sales) + '</td><td class="r">' + rp(i.profit) + '</td></tr>').join('') + '</tbody></table>' : ''; }).join('') +
+    ['barang', 'jasa'].map(t => { const l = D.items.filter(i => i.type === t); return l.length ? '<h3>' + (t === 'barang' ? 'Barang terjual' : 'Jasa terjual') + '</h3><table><thead><tr><th class="c">#</th><th>Nama</th><th class="r">Terjual</th><th class="r">Nilai jual</th>' + (D.cost_mode === 'production' ? '' : '<th class="r">Laba</th>') + '</tr></thead><tbody>' + l.map((i, n) => '<tr><td class="c">' + (n + 1) + '</td><td>' + esc(i.name) + '</td><td class="r">' + int(i.qty) + '</td><td class="r">' + rp(i.sales) + '</td>' + (D.cost_mode === 'production' ? '' : '<td class="r">' + rp(i.profit) + '</td>') + '</tr>').join('') + '</tbody></table>' : ''; }).join('') +
     '<h3>Rekap harian</h3><table><thead><tr><th>Tanggal</th><th class="r">Transaksi</th><th class="r">Item</th><th class="r">Penjualan</th></tr></thead><tbody>' + rows(D.daily.filter(d => d.tx), d => '<td>' + dmy(d.date) + '</td><td class="r">' + d.tx + '</td><td class="r">' + int(d.qty) + '</td><td class="r">' + rp(d.sales) + '</td>') + '</tbody></table>' +
     '<p style="margin-top:10px;font-size:8pt;color:#666">Dicetak ' + dmyhm(new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')) + ' WIB oleh ' + esc(S.user.full_name) + '</p></div>';
   printDoc(html, 'size:A4;margin:10mm');
@@ -4764,7 +4808,7 @@ Object.assign(ACT, {
   preset(t) {
     const R = S[t.dataset.scope], p = t.dataset.p; R.preset = p;
     const r = presetRange(p); if (r) { R.from = r[0]; R.to = r[1]; }
-    viewDashboard();
+    (t.dataset.scope === 'cost' ? viewModal : viewDashboard)();
     if (p === 'custom') { const f = $('#' + t.dataset.scope + 'F'); if (f) { f.focus(); } }
   },
   dashType(t) { S.dash.type = t.dataset.t; $$('[data-act=dashType]').forEach(b => b.setAttribute('aria-pressed', b === t)); drawDashItems(); },
@@ -4775,7 +4819,7 @@ Object.assign(CHG, {
     const R = S[t.dataset.scope], f = $('#' + t.dataset.scope + 'F').value, to = $('#' + t.dataset.scope + 'T').value;
     if (!f || !to) { return; }
     R.from = f <= to ? f : to; R.to = f <= to ? to : f; R.preset = 'custom';
-    viewDashboard();
+    (t.dataset.scope === 'cost' ? viewModal : viewDashboard)();
   }
 });
 Object.assign(INP, { dashQ(t) { S.dash.q = t.value; drawDashItems(); } });
@@ -5338,6 +5382,57 @@ function customerForm(c) {
 Object.assign(ACT, { custNew() { customerForm(null); }, custEdit(t) { customerForm(S.cust.list.find(c => c.id === Number(t.dataset.id))); } });
 Object.assign(INP, { custQ: debounce(t => { S.cust.q = t.value; drawPelanggan(); }, 120) });
 
+/* ================= MODAL PRODUKSI ================= */
+async function viewModal() {
+  $('#view').innerHTML = '<div class="page">' + pageHead('Modal Produksi', 'Catat belanja bahan produksi per tanggal. Laba dihitung dari penjualan dikurangi modal ini.', '<button type="button" class="btn btn-primary" data-act="costNew">+ Catat modal</button>') +
+    rangeBar('cost') + '<div id="costBody"><div class="empty">Memuat data…</div></div></div>';
+  const R = S.cost;
+  try {
+    const [c, d] = await Promise.all([api('prodCostList', { from: R.from, to: R.to }), api('dashboard', { from: R.from, to: R.to })]);
+    R.list = c; R.rep = d; drawModal();
+  } catch (e) { if (e.code !== 'AUTH') { viewError(e, viewModal); } }
+}
+function drawModal() {
+  const R = S.cost, body = $('#costBody'); if (!body || !R.list) { return; }
+  const c = R.list, k = R.rep.kpi, margin = k.sales ? Math.round(k.profit / Math.max(1, k.sales - k.tax) * 100) : 0;
+  body.innerHTML = '<div class="kpis">' +
+    '<div class="kpi dark">' + kicon('sales') + '<span>Penjualan</span><b>' + rp(k.sales) + '</b><small>Periode ' + periodTxt(c.range) + '</small></div>' +
+    '<div class="kpi k2">' + kicon('avg') + '<span>Modal produksi</span><b>' + rp(c.total) + '</b><small>' + c.rows.length + ' catatan</small></div>' +
+    '<div class="kpi k4">' + kicon('profit') + '<span>Laba kotor</span><b>' + rp(k.profit) + '</b><small>Margin ± ' + margin + '%</small></div></div>' +
+    (ST().cost_mode === 'production' ? '' : '<p class="page-note">Cara hitung modal saat ini <b>per item</b>, jadi catatan ini belum memengaruhi laba. Ubah di Pengaturan → Cara hitung modal.</p>') +
+    '<div class="card" style="margin-top:14px">' + (c.rows.length ?
+      '<div class="tscroll"><table class="t"><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="num">Nominal</th><th class="hide-sm">Dicatat oleh</th><th></th></tr></thead><tbody>' +
+      c.rows.map(x => '<tr><td class="nowrap">' + dmy(x.date) + '</td><td>' + esc(x.note || '—') + '</td><td class="num"><b>' + rp(x.amount) + '</b></td><td class="hide-sm muted">' + esc(x.user_name || '') + '</td>' +
+        '<td class="nowrap" style="text-align:right"><button type="button" class="btn btn-sm" data-act="costEdit" data-id="' + x.id + '">Ubah</button> <button type="button" class="btn btn-sm" data-act="costDel" data-id="' + x.id + '">Hapus</button></td></tr>').join('') +
+      '</tbody><tfoot><tr><td colspan="2">Total</td><td class="num">' + rp(c.total) + '</td><td class="hide-sm"></td><td></td></tr></tfoot></table></div>'
+      : '<div class="empty"><strong>Belum ada catatan modal</strong>Klik “Catat modal” setiap kali belanja bahan produksi.</div>') + '</div>';
+}
+function prodCostForm(x, pre) {
+  const isNew = !x; x = x || Object.assign({ date: ymdNow(), note: '', amount: 0 }, pre || {});
+  const m = openModal({
+    title: isNew ? 'Catat modal produksi' : 'Ubah catatan modal', focus: '#cmn',
+    body: '<div class="grid2"><label class="field"><span>Tanggal belanja *</span><input id="cmd" type="date" max="' + ymdNow() + '" value="' + esc(x.date) + '"></label>' +
+      '<label class="field"><span>Nominal (Rp) *</span><input id="cma" class="money" type="text" inputmode="numeric" data-inp="money" value="' + (x.amount ? moneyTxt(String(x.amount)) : '') + '" placeholder="0"></label></div>' +
+      '<label class="field"><span>Keterangan</span><input id="cmn" type="text" maxlength="200" value="' + esc(x.note) + '" placeholder="Contoh: belanja bahan gimbap"></label><div class="form-error" hidden></div>',
+    foot: '<button type="button" class="btn" data-close2>Batal</button><button type="button" class="btn btn-primary" id="cmsave">Simpan</button>'
+  });
+  m.$('[data-close2]').onclick = () => m.close();
+  m.$('#cmsave').onclick = () => submitModal(m, m.$('#cmsave'), async () => {
+    await api('prodCostSave', { id: x.id, date: m.$('#cmd').value, note: m.$('#cmn').value, amount: moneyVal(m.$('#cma').value) });
+    m.close(); toast('Modal produksi disimpan.', 'ok');
+    if (S.view === 'modal') { viewModal(); }
+  });
+}
+Object.assign(ACT, {
+  costNew() { prodCostForm(null); },
+  costEdit(t) { const x = S.cost.list && S.cost.list.rows.find(r => r.id === Number(t.dataset.id)); if (x) { prodCostForm(x); } },
+  async costDel(t) {
+    const x = S.cost.list && S.cost.list.rows.find(r => r.id === Number(t.dataset.id)); if (!x) { return; }
+    if (!(await confirmBox({ title: 'Hapus catatan modal?', message: dmy(x.date) + ' · ' + esc(x.note || 'tanpa keterangan') + ' · <b>' + rp(x.amount) + '</b>', ok: 'Hapus', danger: true }))) { return; }
+    try { await api('prodCostDelete', { id: x.id }); toast('Catatan dihapus.', 'ok'); viewModal(); } catch (e) { if (e.code !== 'AUTH') { toast(e.message, 'err'); } }
+  }
+});
+
 /* ================= PENGGUNA ================= */
 S.usr = { list: [], q: '' };
 const userFiltered = () => { const q = S.usr.q.trim().toLowerCase(); return S.usr.list.filter(u => !q || (u.full_name + ' ' + u.username).toLowerCase().includes(q)); };
@@ -5537,6 +5632,9 @@ function viewPengaturan() {
       '<small class="muted">Rekening hanya dicetak pada invoice dengan pembayaran transfer.</small></div></div>' +
     '<div class="card"><div class="card-head"><h2>Pembayaran QRIS</h2></div><div class="card-body"><p class="muted" style="margin:0 0 12px">Unggah gambar QRIS toko (JPG / PNG). Gambar ini tampil di layar kasir saat pelanggan membayar dengan QRIS.</p><div class="logo-box" id="qrisBox"></div>' +
       '<p class="page-note" style="margin:12px 0 0">Ini QRIS <b>statis</b>: pelanggan mengetik nominal sendiri, jadi kasir perlu memastikan dana masuk sebelum menekan konfirmasi. Konfirmasi otomatis membutuhkan integrasi API penyedia QRIS.</p></div></div>' +
+    '<div class="card"><div class="card-head"><h2>Cara hitung modal</h2></div><div class="card-body">' +
+      '<label class="field"><span>Laba dihitung dari</span><select id="sCostMode"><option value="item">Modal per item (harga modal diisi di tiap produk)</option><option value="production">Modal belanja produksi (catatan belanja bahan per tanggal)</option></select></label>' +
+      '<small class="muted">Hanya satu cara yang aktif supaya modal tidak terhitung dua kali. Mengganti cara tidak menghapus data. Pada mode belanja produksi muncul menu <b>Modal Produksi</b>, dan laba per produk tidak ditampilkan di laporan.</small></div></div>' +
     '<div class="card"><div class="card-head"><h2>Kasir & struk</h2></div><div class="card-body"><div class="grid3">' +
       '<label class="field"><span>Pajak / PPN (%)</span><input id="sTaxRate" type="text" inputmode="decimal" value="' + s.tax_rate + '"><small>0 = tanpa pajak.</small></label>' +
       '<label class="field"><span>Kertas struk bawaan</span><select id="sPaper"><option value="80">80 mm</option><option value="58">58 mm</option></select></label><div></div></div>' +
@@ -5545,7 +5643,7 @@ function viewPengaturan() {
       '<label class="check" style="display:flex"><input type="checkbox" id="sAuto"' + (s.auto_print ? ' checked' : '') + '> Cetak struk otomatis setelah bayar (transaksi tanpa invoice)</label>' +
       '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="prnSetup">🖨 Atur printer' + (DESKTOP ? '' : ' (Bluetooth / RawBT)') + '</button>' + (DESKTOP ? '<button type="button" class="btn" data-act="scnSetup">Atur scanner</button>' : '') + '<span class="muted">Perangkat ini: ' + prnModeLabel() + '</span></div></div></div>' +
     '<p class="page-note">' + (DESKTOP ? (SY() && SY().status().connected ? 'Data tersimpan di komputer ini dan disinkronkan ke Supabase.' : 'Data tersimpan di komputer ini.') + ' Salinan harian disimpan otomatis. <button type="button" class="btn btn-sm" data-act="deskFolder">Buka folder data</button>' : IS_LOCAL ? 'Aplikasi ini berjalan tanpa server: semua data tersimpan di HP ini. Lakukan <b>Backup data</b> secara rutin.' : IS_DEMO ? (SY() && SY().status().connected ? 'Data tersimpan di browser ini dan disinkronkan ke Supabase.' : 'Mode demo: data hanya tersimpan di browser ini.') : 'Data usaha tersimpan di database MySQL <b>kasirku</b> pada server XAMPP / hosting Anda. Backup rutin lewat phpMyAdmin → Export.') + '</p></div></div>';
-  $('#sPaper').value = String(s.paper_width);
+  $('#sPaper').value = String(s.paper_width); $('#sCostMode').value = s.cost_mode;
   drawLogo(); drawQris(); invPreview(); bindTheme(); if (IS_DEMO) { drawSync(); } drawUpd();
 }
 /** Petunjuk memasang PinaPos di layar utama iPhone/iPad/Android (PWA). Disembunyikan di APK dan bila sudah terpasang. */
@@ -5870,10 +5968,10 @@ Object.assign(ACT, {
         store_name: $('#sName').value, store_address: $('#sAddr').value, store_phone: $('#sPhone').value, store_email: $('#sEmail').value, tax_no: $('#sTax').value,
         inv_code: $('#sCode').value, inv_next: moneyVal($('#sNext').value), bank_name: $('#sBank').value, bank_account: $('#sAcc').value, bank_holder: $('#sHolder').value,
         tax_rate: String($('#sTaxRate').value).replace(',', '.'), paper_width: Number($('#sPaper').value), receipt_footer: $('#sFoot').value,
-        show_logo_on_receipt: $('#sLogoRc').checked, auto_print: $('#sAuto').checked,
+        show_logo_on_receipt: $('#sLogoRc').checked, auto_print: $('#sAuto').checked, cost_mode: $('#sCostMode').value,
         theme: themeBody()   // warna yang sedang dipilih ikut tersimpan (tidak hanya lewat "Simpan warna")
       });
-      S.themeDraft = null; applyColors(S.settings.theme, true);
+      S.themeDraft = null; applyColors(S.settings.theme, true); renderNav();
       await warmLogo(); S.paper = S.settings.paper_width; store.set('ksr_paper', S.paper); markStale(); refreshBrand(); viewPengaturan(); toast('Pengaturan disimpan.', 'ok');
     });
   }
@@ -6018,7 +6116,7 @@ Object.assign(VIEWS, {
   kasir() { viewKasir(); if (catalogStale) { catalogStale = false; refreshCatalog(true); } },
   support: viewSupport, pesanan: viewPesanan,
   dashboard: viewDashboard, riwayat: viewRiwayat, produk: viewProduk, pelanggan: viewPelanggan,
-  pengguna: viewPengguna, pengaturan: viewPengaturan
+  pengguna: viewPengguna, pengaturan: viewPengaturan, modal: viewModal
 });
 
 boot();
