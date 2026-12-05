@@ -589,6 +589,7 @@ input[type=text],input[type=password],input[type=number],input[type=email],input
 .pwd-banner.upd{ background:var(--brand); color:#fff; font-weight:700; font-size:15px; padding:11px 14px; }
 .pwd-banner.upd .btn{ background:#fff; color:var(--brand); border-color:#fff; font-weight:700; }
 .upd-pop{ text-align:center; } .upd-pop .big{ font-size:44px; line-height:1; margin:4px 0 10px; } .upd-pop .ver{ display:inline-block; font-weight:800; font-size:18px; padding:3px 12px; border-radius:999px; background:var(--brand); color:#fff; margin-bottom:10px; } .upd-pop p{ margin:0 0 8px; line-height:1.55; }
+.wn-ver{ margin:14px 0 4px; font-size:15px; } .wn-list{ margin:0; padding-left:20px; line-height:1.65; } .wn-list li{ margin:3px 0; }
 body.local .net{ display:none !important; }
 .demo-note{ color:#3d2c00; background:#fdf3d2; }
 /* =====================================================================
@@ -3574,6 +3575,7 @@ async function enter() {
   renderShell(); go(location.hash === '#kasir' || S.user.role !== 'admin' || !NET.online ? 'kasir' : 'dashboard');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
   setTimeout(showSupportWelcome, 600);
+  setTimeout(showWhatsNew, 1800);   // setelah diperbarui: tunjukkan apa yang baru (menunggu bila ada dialog lain)
 }
 
 /* Popup "Support Developer": muncul SETIAP login sampai pengguna memasukkan kode dari developer.
@@ -5751,6 +5753,12 @@ function drawLogo() {
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
 const APP_BUILD = '1.4.25';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
+/* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
+   ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
+const CHANGELOG = [
+  /*CL*/
+];
+if (!store.get('ksr_seenbuild') && !UPD.last) { store.set('ksr_seenbuild', APP_BUILD); }   // pemasangan baru: tidak perlu popup
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
 function autoUpd() { return store.get('ksr_autoupd') !== '0'; }
 function updTried(v) { try { return sessionStorage.getItem('ksr_updtry') === v; } catch (e) { return false; } }
@@ -5771,7 +5779,7 @@ function drawUpd() {
       : '<p class="muted" style="margin:0 0 10px">' + (UPD.err ? '<span style="color:var(--danger)">' + esc(UPD.err) + '</span>' : 'Aplikasi sudah versi terbaru.') + '</p>') +
     '<div class="muted" style="font-size:14px;margin-bottom:12px">Terakhir diperiksa: <b>' + esc(last) + '</b></div>' +
     '<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px;cursor:pointer"><input type="checkbox" id="updAuto"' + (autoUpd() ? ' checked' : '') + '> <span>' + (DESKTOP ? 'Beri tahu otomatis saat ada installer baru' : ANDROID ? 'Beri tahu otomatis saat ada APK baru' : 'Perbarui otomatis saat ada versi baru (menunggu keranjang kosong)') + '</span></label>' +
-    '<div class="actions"><button type="button" class="btn btn-primary" data-act="updCheck"' + (UPD.checking ? ' disabled' : '') + '>' + (UPD.checking ? 'Memeriksa…' : 'Periksa update') + '</button></div>' +
+    '<div class="actions"><button type="button" class="btn btn-primary" data-act="updCheck"' + (UPD.checking ? ' disabled' : '') + '>' + (UPD.checking ? 'Memeriksa…' : 'Periksa update') + '</button><button type="button" class="btn" data-act="whatsNew">Yang baru</button></div>' +
     '<p class="page-note" style="margin:12px 0 0">Data transaksi tidak hilang saat pembaruan. Aplikasi tetap bisa dipakai offline; pembaruan diambil saat ada internet.</p>';
   const cb = $('#updAuto'); if (cb) { cb.onchange = () => { store.set('ksr_autoupd', cb.checked ? '1' : '0'); toast(cb.checked ? 'Pembaruan otomatis aktif.' : 'Pembaruan otomatis dimatikan.', 'ok'); }; }
 }
@@ -5827,6 +5835,30 @@ async function checkUpdate(manual) {
   if (!manual && found) { setTimeout(showUpdatePopup, 500); }
   return !!found;
 }
+/* Popup "Yang baru": tampil sekali setelah aplikasi diperbarui, berisi apa saja yang berubah. */
+const tglId = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? Number(m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][Number(m[2]) - 1] + ' ' + m[1] : ''; };
+function showWhatsNew(force) {
+  if (!S.user || modals.length) { return; }
+  const seen = store.get('ksr_seenbuild');
+  let list;
+  if (force === true) { list = CHANGELOG.slice(0, 3); if (!list.length) { toast('Belum ada catatan perubahan.', 'ok'); return; } }
+  else {
+    if (S.cart.length || seen === APP_BUILD) { return; }
+    list = CHANGELOG.filter(c => verCmp(c.v, seen || '0') > 0 && verCmp(c.v, APP_BUILD) <= 0).slice(0, seen ? 4 : 1);   // pengguna lama tanpa catatan: cukup versi terbaru
+    store.set('ksr_seenbuild', APP_BUILD);
+    if (!list.length) { return; }
+  }
+  const m = openModal({
+    title: force === true ? 'Yang baru di PinaPos' : 'PinaPos sudah diperbarui', focus: '[data-wn-ok]',
+    body: '<div class="upd-pop wn"><div class="big">✨</div>' + (force === true ? '' : '<p><b>Aplikasi sudah versi ' + esc(APP_BUILD) + '.</b> Ini yang baru:</p>') + '</div>' +
+      list.map(c => '<div class="wn-ver"><b>Versi ' + esc(c.v) + '</b>' + (c.d ? ' <span class="muted">· ' + esc(tglId(c.d)) + '</span>' : '') + '</div><ul class="wn-list">' + (c.items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>').join(''),
+    foot: '<button type="button" class="btn btn-primary" data-wn-ok>Mengerti</button>'
+  });
+  m.$('[data-wn-ok]').onclick = () => m.close();
+}
+setInterval(showWhatsNew, 15000);   // cadangan: menunggu login, dialog lain, atau keranjang selesai
+ACT.whatsNew = () => showWhatsNew(true);
+
 /* Popup besar saat ada versi baru: banner kecil di atas sering terlewat.
    Tampil bila tidak sedang ada dialog dan keranjang kosong; "Nanti saja" menunda 6 jam (per versi). */
 const updPopDue = v => { const q = String(store.get('ksr_updpop') || '').split('|'); return q[0] !== v || Date.now() - Number(q[1] || 0) > 6 * 3600e3; };
