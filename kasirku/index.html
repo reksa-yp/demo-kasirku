@@ -1976,7 +1976,7 @@ function createSync_(ctx) {
   }
 
   /* ---------- terapkan event dari perangkat lain ---------- */
-  function applyRows(rows) {
+  function applyRows(rows, only) {
     var s = ctx.state(), m = s.sync, T = s.tables, maps = {}, touched = {}, changed = 0;
     var gf = {}, gk = {};   // yang masih antre di perangkat ini menang (nanti dikirim, urutannya belakangan)
     m.out.forEach(function (e) {
@@ -1997,6 +1997,7 @@ function createSync_(ctx) {
         return;
       }
       if (!SCHEMA[e.t] || e.t === 'Settings' || !T[e.t]) { return; }   // tabel dari versi aplikasi lain: abaikan
+      if (only && only.indexOf(e.t) < 0) { return; }                   // penarikan ulang: hanya tabel tertentu
       var mp = mapOf(e.t), cur = mp.get(e.id);
       if (e.o === 'i') {
         var fresh = coerceRow_(e.t, Object.assign({}, e.d, { id: e.id }));
@@ -2018,9 +2019,25 @@ function createSync_(ctx) {
       }
     });
     Object.keys(touched).forEach(function (t) { T[t] = Array.from(maps[t].values()); });
-    if (rows.length) { m.seq = rows[rows.length - 1].seq; }
+    if (rows.length && !only) { m.seq = rows[rows.length - 1].seq; }
     ctx.save();
     return changed;
+  }
+  /* Perangkat versi lama mengabaikan tabel baru tapi tetap memajukan penanda urutan, sehingga setelah update data tabel itu
+     tidak pernah datang. Sekali per tabel baru: tarik ulang dari awal, hanya untuk tabel itu (aman, stok tidak terhitung dua kali). */
+  var RESCAN_TABLES = ['ProdCosts'], RESCAN_TAG = 'prod1';
+  function rescan(cfg) {
+    var m = meta(), after = 0, changed = 0;
+    if (m.rescan === RESCAN_TAG) { return Promise.resolve(0); }
+    function step() {
+      return call(cfg, 'pinapos_pull', { p_store: cfg.store, p_after: after, p_limit: PULL_LIMIT }).then(function (rows) {
+        rows = rows || [];
+        if (rows.length) { changed += applyRows(rows, RESCAN_TABLES); after = rows[rows.length - 1].seq; }
+        if (rows.length >= PULL_LIMIT) { return step(); }
+        m.rescan = RESCAN_TAG; return changed;
+      });
+    }
+    return step();
   }
   function pull(cfg) {
     var m = meta(), changed = 0;
@@ -2042,7 +2059,7 @@ function createSync_(ctx) {
     if (!online_()) { return Promise.resolve(false); }
     running = true; notify(false);
     var cfg = m.cfg, changed = 0, ok = false;
-    return pull(cfg).then(function (n) { changed = n; return push(cfg); }).then(function () {
+    return pull(cfg).then(function (n) { changed = n; return rescan(cfg); }).then(function (n) { changed += n; return push(cfg); }).then(function () {
       m.err = ''; m.last = stamp(); ok = true;
     }).catch(function (e) { m.err = (e && e.message) || 'Gagal sinkron.'; }).then(function () {
       running = false; ctx.save(); notify(changed > 0); return ok;
