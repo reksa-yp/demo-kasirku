@@ -248,6 +248,7 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .cart-head{ display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); }
 .cart-head h2{ display:flex; align-items:center; gap:8px; font-size:17px; white-space:nowrap; }
 .pill{ min-width:26px; padding:0 8px; text-align:center; font-size:13px; font-weight:700; line-height:24px; color:var(--brand); background:var(--brand-soft); border-radius:999px; }
+.buyer-row{ display:flex; gap:8px; margin-bottom:10px; } .buyer-row input{ flex:1; min-width:0; }
 .cust-btn{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; min-height:38px; padding:0 10px; text-align:left; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .cust-btn span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cust-btn.on{ color:var(--brand); background:var(--brand-soft); border-color:var(--brand); font-weight:600; }
 .cart-scroll{ flex:1; min-height:0; overflow-y:auto; }
@@ -1016,6 +1017,7 @@ function createBackend_(P) {
       if (!customer && fix && cid === fix.tx.customer_id) { customer = { id: cid, name: fix.tx.customer_name, address: fix.tx.customer_addr }; }
       if (!customer && !off) { fail('Pelanggan tidak ditemukan (mungkin sudah dihapus).'); }
     }
+    var buyer = customer ? '' : str(p.buyer_name, 100, 'Nama pembeli', false);   // pembeli biasa (bukan pelanggan terdaftar): hanya nama di struk
     var discType = p.discount_type || 'none';
     if (['none', 'percent', 'amount'].indexOf(discType) < 0) { fail('Jenis diskon tidak valid.'); }
     var discValue = 0;
@@ -1081,7 +1083,7 @@ function createBackend_(P) {
     var tx = db.insert('Transactions', {
       replaces: fix ? fix.tx.invoice_no : '',
       invoice_no: no, date: off ? off.date : fix ? fix.tx.date : fmtDateTime_(now), user_id: sl.id, user_name: sl.full_name,
-      customer_id: customer ? customer.id : 0, customer_name: customer ? customer.name : '', customer_addr: customer ? customer.address : '',
+      customer_id: customer ? customer.id : 0, customer_name: customer ? customer.name : buyer, customer_addr: customer ? customer.address : '',
       subtotal: subtotal, discount_type: discType, discount_value: discValue, discount_amount: tot.discount,
       tax_rate: taxRate, tax_amount: tot.tax, grand_total: tot.grand,
       method: method, amount_paid: paid, change: change, status: 'completed', note: note, client_ref: ref, source: off ? 'offline' : 'online'
@@ -2488,7 +2490,7 @@ const store = {
 /* ---------- state ---------- */
 const S = {
   token: null, user: null, settings: {}, products: [], categories: [], customers: [], defaultPw: false,
-  view: 'kasir', cart: [], customerId: 0, orderId: 0, ord: { list: [], q: '', f: 'baru' }, discType: 'percent', discValue: 0, cat: 'all', q: '', pane: 'catalog',
+  view: 'kasir', cart: [], customerId: 0, buyerName: '', orderId: 0, ord: { list: [], q: '', f: 'baru' }, discType: 'percent', discValue: 0, cat: 'all', q: '', pane: 'catalog',
   paper: Number(store.get('ksr_paper')) === 58 ? 58 : 80,
   sel: { products: new Set(), customers: new Set(), users: new Set() }
 };
@@ -2624,7 +2626,7 @@ function offlineCheckout(body, c) {
   const temp = 'OFF-' + String(S.user.id).padStart(2, '0') + '-' + String(seq).padStart(4, '0');
   const tax = ST().tax_rate || 0;
   const tx = {
-    id: 0, invoice_no: temp, date, user_id: S.user.id, cashier: S.user.full_name, customer_id: cu ? cu.id : 0, customer: cu ? cu.name : '', customer_addr: cu ? cu.address : '',
+    id: 0, invoice_no: temp, date, user_id: S.user.id, cashier: S.user.full_name, customer_id: cu ? cu.id : 0, customer: cu ? cu.name : S.buyerName || '', customer_addr: cu ? cu.address : '',
     items, subtotal: c.sub, discount_type: body.discount_type, discount_value: body.discount_value, discount_amount: c.disc, tax_rate: tax, tax_amount: c.tax, grand_total: c.grand,
     method: body.payment_method, amount_paid: body.payment_method === 'cash' ? body.amount_paid : c.grand, change: body.payment_method === 'cash' ? body.amount_paid - c.grand : 0,
     status: 'completed', note: body.note || '', invoice_eligible: false, offline: true, pending: true
@@ -2814,7 +2816,7 @@ function receiptHtml(t, width) {
     (s.store_phone ? '<div class="r-center">Telp. ' + esc(s.store_phone) + '</div>' : '') +
     (t.status === 'void' ? '<div class="r-center r-lunas">** DIBATALKAN **</div>' : '') +
     '<hr class="r-sep">' + row('No', esc(t.invoice_no)) + row('Tanggal', dmyhm(t.date)) + row('Kasir', esc(t.cashier)) +
-    (t.customer ? row('Pelanggan', esc(t.customer)) : '') + '<hr class="r-sep">' + items + '<hr class="r-sep">' + row('Subtotal', int(t.subtotal));
+    (t.customer ? row(t.customer_id ? 'Pelanggan' : 'Pembeli', esc(t.customer)) : '') + '<hr class="r-sep">' + items + '<hr class="r-sep">' + row('Subtotal', int(t.subtotal));
   if (t.discount_amount > 0) { h += row('Diskon' + (t.discount_type === 'percent' ? ' (' + t.discount_value + '%)' : ''), '-' + int(t.discount_amount)); }
   if (t.tax_rate > 0) { h += row('Pajak (' + t.tax_rate + '%)', int(t.tax_amount)); }
   h += '<hr class="r-sep solid">' + row('TOTAL', int(t.grand_total), 'r-total') + '<hr class="r-sep">' +
@@ -3570,7 +3572,7 @@ async function enter() {
     b = JSON.parse(JSON.stringify(c.b));
   }
   S.user = b.user; S.settings = b.settings; applyColors(S.settings.theme, true); await warmLogo(); S.products = applyQueueStock(b.products); S.categories = b.categories; S.customers = b.customers;
-  S.cart = []; S.fix = null; S.orderId = 0; S.customerId = 0; S.discValue = 0; S.cat = 'all'; S.q = ''; S.qrisImg = null;
+  S.cart = []; S.fix = null; S.orderId = 0; S.customerId = 0; S.buyerName = ''; S.discValue = 0; S.cat = 'all'; S.q = ''; S.qrisImg = null;
   Object.keys(S.sel).forEach(k => S.sel[k].clear());
   renderShell(); go(location.hash === '#kasir' || S.user.role !== 'admin' || !NET.online ? 'kasir' : 'dashboard');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
@@ -4082,8 +4084,8 @@ function renderCart() {
   $('#paneCart').textContent = 'Keranjang' + (S.cart.length ? ' · ' + rp(calcCart().grand) : '');
   $('#clearBtn').hidden = !S.cart.length;
   const cu = custOf();
-  const cb = $('#custBtn'); cb.className = 'cust-btn' + (cu ? ' on' : '');
-  cb.innerHTML = '<span aria-hidden="true">👤</span><span>' + (cu ? esc(cu.name) : 'Pelanggan umum') + '</span>';
+  const cb = $('#custBtn'); cb.className = 'cust-btn' + (cu || S.buyerName ? ' on' : '');
+  cb.innerHTML = '<span aria-hidden="true">👤</span><span>' + (cu ? esc(cu.name) : S.buyerName ? esc(S.buyerName) : 'Pelanggan umum') + '</span>';
   list.innerHTML = S.cart.length ? S.cart.map((l, i) =>
     '<div class="cart-line">' + (() => { const p = S.products.find(x => x.id === l.product_id); return thumb(l.name, p ? (p.category || p.name) : l.name); })() + '<div><div class="nm">' + esc(l.name) + '</div><div class="pr">' + rp(l.price) + ' / ' + esc(l.unit) + '</div></div><div class="sub">' + rp(l.price * l.qty) + '</div>' +
     '<div class="ctl"><div class="qty"><button type="button" data-act="dec" data-i="' + i + '" aria-label="Kurangi">−</button>' +
@@ -4120,17 +4122,21 @@ function renderTotals() {
 function pickCustomer() {
   const m = openModal({
     title: 'Pilih pelanggan', focus: '#cq',
-    body: '<input id="cq" type="search" placeholder="Cari nama atau telepon…" autocomplete="off" aria-label="Cari pelanggan"><div class="cust-list" id="cl"></div>' +
+    body: '<div class="buyer-row"><input id="bn" type="text" maxlength="100" placeholder="Nama pembeli (bukan pelanggan)" autocomplete="off" aria-label="Nama pembeli biasa" value="' + esc(S.buyerName || '') + '"><button type="button" class="btn" id="bnOk">Pakai</button></div>' +
+      '<input id="cq" type="search" placeholder="Cari pelanggan terdaftar (nama / telepon)…" autocomplete="off" aria-label="Cari pelanggan"><div class="cust-list" id="cl"></div>' +
       '<p class="muted" style="margin:10px 0 0;font-size:13px">Invoice A4 (PDF/cetak) hanya dibuat untuk <b>pelanggan terdaftar</b> dengan pembayaran <b>tunai</b> atau <b>transfer</b>.' + (S.user.role === 'admin' ? ' Tambah pelanggan baru lewat menu Pelanggan.' : '') + '</p>'
   });
   const draw = () => {
     const q = m.$('#cq').value.trim().toLowerCase();
     const list = S.customers.filter(c => !q || (c.name + ' ' + c.phone).toLowerCase().includes(q)).slice(0, 80);
-    m.$('#cl').innerHTML = '<button type="button" data-id="0"><b>Pelanggan umum</b><small>Tanpa data pelanggan — hanya struk</small></button>' +
+    m.$('#cl').innerHTML = '<button type="button" data-id="0"><b>Pelanggan umum</b><small>Tanpa nama — hanya struk</small></button>' +
       list.map(c => '<button type="button" data-id="' + c.id + '"><b>' + esc(c.name) + '</b><small>' + esc([c.phone, c.address].filter(Boolean).join(' · ') || '—') + '</small></button>').join('');
   };
   draw(); m.$('#cq').addEventListener('input', draw);
-  m.$('#cl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) { return; } S.customerId = Number(b.dataset.id); m.close(); renderCart(); });
+  m.$('#cl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) { return; } S.customerId = Number(b.dataset.id); S.buyerName = ''; m.close(); renderCart(); });
+  const useBuyer = () => { S.buyerName = m.$('#bn').value.trim().replace(/\s+/g, ' ').slice(0, 100); S.customerId = 0; m.close(); renderCart(); };
+  m.$('#bnOk').onclick = useBuyer;
+  m.$('#bn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); useBuyer(); } });
 }
 
 /* ----- pembayaran ----- */
@@ -4191,7 +4197,7 @@ function openPay() {
     if (btn.disabled) { return; } btn.disabled = true; btn.textContent = 'Memproses…';
     const body = {
       ref: m.ref || (m.ref = newRef('tx')),
-      items: S.cart.map(l => ({ product_id: l.product_id, qty: l.qty })), customer_id: S.customerId || 0, order_id: S.orderId || 0,
+      items: S.cart.map(l => ({ product_id: l.product_id, qty: l.qty })), customer_id: S.customerId || 0, buyer_name: S.customerId ? '' : S.buyerName || '', order_id: S.orderId || 0,
       discount_type: S.discValue > 0 ? S.discType : 'none', discount_value: S.discValue, payment_method: method, amount_paid: amount, note: m.$('#note').value
     };
     if (fix) { body.replaces = fix.id; body.reason = m.$('#why').value.trim(); }
@@ -4202,7 +4208,7 @@ function openPay() {
       if (IS_LOCAL) { store.set('ksr_bkdirty', '1'); }
       tx.items.forEach(i => { const p = S.products.find(x => x.id === i.product_id); if (p && p.track_stock) { p.stock = p.stock - i.qty; } });
       if (fix) { S.products.forEach(p => { if (p.track_stock && fix.qty[p.id]) { p.stock += fix.qty[p.id]; } }); S.fix = null; markStale(); }
-      S.cart = []; S.customerId = 0; S.orderId = 0; S.discValue = 0; S.discType = 'percent'; $('#dVal').value = ''; $('#dType').value = 'percent';
+      S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.discValue = 0; S.discType = 'percent'; $('#dVal').value = ''; $('#dType').value = 'percent';
       S.pane = 'catalog'; const kz = $('#kasir'); if (kz) { kz.dataset.pane = 'catalog'; }
       m.close(); renderCatalog(); renderCart(); showDone(tx);
     } catch (e) {
@@ -4307,7 +4313,7 @@ function orderForm() {
       dp_amount: moneyVal(m.$('#odp').value), dp_method: m.$('#odm').value
     });
     if (r.customer) { const i = S.customers.findIndex(x => x.id === r.customer.id); if (i >= 0) { S.customers[i] = r.customer; } else { S.customers.push(r.customer); } }
-    S.cart = []; S.customerId = 0; S.orderId = 0; S.discValue = 0; S.discType = 'percent'; const dv = $('#dVal'); if (dv) { dv.value = ''; $('#dType').value = 'percent'; }
+    S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.discValue = 0; S.discType = 'percent'; const dv = $('#dVal'); if (dv) { dv.value = ''; $('#dType').value = 'percent'; }
     S.pane = 'catalog'; const kz = $('#kasir'); if (kz) { kz.dataset.pane = 'catalog'; }
     if (IS_LOCAL) { store.set('ksr_bkdirty', '1'); }
     markStale(); m.close(); renderCart(); toast('Pesanan ' + r.order.order_no + ' disimpan.', 'ok');
@@ -4699,7 +4705,7 @@ async function loadOrderToCart(o) {
     lines.push({ product_id: p.id, name: p.name, price: p.price, qty: i.qty, unit: p.unit, tracked: p.track_stock, max: p.track_stock ? p.stock : 999999 });
   });
   if (!lines.length) { toast('Produk pesanan ini sudah tidak ada.', 'err'); return; }
-  S.fix = null; S.cart = lines; S.orderId = o.id; S.customerId = o.customer_id || 0; S.discType = o.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = o.discount_type === 'none' ? 0 : o.discount_value; S.pane = 'cart';
+  S.fix = null; S.cart = lines; S.orderId = o.id; S.customerId = o.customer_id || 0; S.buyerName = ''; S.discType = o.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = o.discount_type === 'none' ? 0 : o.discount_value; S.pane = 'cart';
   go('kasir');
   if (missing.length) { toast('Produk tidak ditemukan dan dilewati: ' + missing.join(', '), 'err'); }
   else { toast('Pesanan ' + o.order_no + ' dibuka di kasir.', 'ok'); }
@@ -5545,7 +5551,7 @@ async function txDetail(id) {
   const t = await api('txGet', { id });
   const m = openModal({
     title: 'Transaksi ' + t.invoice_no, size: 'wide',
-    body: '<p class="muted" style="margin:0 0 10px">' + dmyhm(t.date) + ' · Kasir ' + esc(t.cashier) + ' · ' + (t.customer ? 'Pelanggan ' + esc(t.customer) : 'Pelanggan umum') + '</p>' +
+    body: '<p class="muted" style="margin:0 0 10px">' + dmyhm(t.date) + ' · Kasir ' + esc(t.cashier) + ' · ' + (t.customer ? (t.customer_id ? 'Pelanggan ' : 'Pembeli ') + esc(t.customer) : 'Pelanggan umum') + '</p>' +
       '<div class="tscroll"><table class="t"><thead><tr><th>Item</th><th class="num">Harga</th><th class="num">Jumlah</th><th class="num">Subtotal</th></tr></thead><tbody>' + t.items.map(i => '<tr><td>' + esc(i.name) + '</td><td class="num">' + rp(i.price) + '</td><td class="num">' + int(i.qty) + '</td><td class="num">' + rp(i.subtotal) + '</td></tr>').join('') + '</tbody><tfoot>' +
       '<tr><td colspan="3">Subtotal</td><td class="num">' + rp(t.subtotal) + '</td></tr>' + (t.discount_amount ? '<tr><td colspan="3">Diskon' + (t.discount_type === 'percent' ? ' (' + t.discount_value + '%)' : '') + '</td><td class="num">-' + rp(t.discount_amount) + '</td></tr>' : '') + (t.tax_amount ? '<tr><td colspan="3">Pajak (' + t.tax_rate + '%)</td><td class="num">' + rp(t.tax_amount) + '</td></tr>' : '') +
       '<tr><td colspan="3">Total · ' + esc(PAY[t.method]) + '</td><td class="num">' + rp(t.grand_total) + '</td></tr></tfoot></table></div>' +
@@ -5601,12 +5607,12 @@ async function startFix(t) {
     lines.push({ product_id: i.product_id, name: i.name, price: i.price, qty: i.qty });
   });
   lines.forEach(l => { const p = S.products.find(x => x.id === l.product_id); l.unit = p ? p.unit : 'pcs'; l.tracked = !!(p && p.track_stock); l.max = l.tracked ? p.stock + fix.qty[l.product_id] : 999999; });
-  S.fix = fix; S.cart = lines; S.orderId = 0; S.customerId = S.customers.some(c => c.id === t.customer_id) ? t.customer_id : 0;
+  S.fix = fix; S.cart = lines; S.orderId = 0; S.customerId = S.customers.some(c => c.id === t.customer_id) ? t.customer_id : 0; S.buyerName = !S.customerId && !t.customer_id ? (t.customer || '') : '';
   S.discType = t.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = t.discount_type === 'none' ? 0 : t.discount_value; S.pane = 'cart';
   go('kasir');
 }
 function endFix(silent) {
-  S.fix = null; S.cart = []; S.orderId = 0; S.customerId = 0; S.discValue = 0; S.discType = 'percent';
+  S.fix = null; S.cart = []; S.orderId = 0; S.customerId = 0; S.buyerName = ''; S.discValue = 0; S.discType = 'percent';
   if ($('#grid')) { $('#dVal').value = ''; $('#dType').value = 'percent'; renderCatalog(); renderCart(); }
   if (!silent) { toast('Koreksi dibatalkan. Transaksi lama tetap berlaku.', ''); }
 }
