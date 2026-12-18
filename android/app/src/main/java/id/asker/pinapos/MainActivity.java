@@ -502,6 +502,56 @@ public class MainActivity extends Activity {
             }
         }
 
+        /**
+         * Kirim gambar PNG ke chat WhatsApp pelanggan (nomor internasional tanpa +, mis. 6281234567890).
+         * WhatsApp terbuka langsung di chat tujuan dengan gambar terlampir; pengguna tinggal menekan Kirim.
+         * Bila WhatsApp tidak terpasang atau menolak, jatuh ke menu bagikan biasa.
+         */
+        @JavascriptInterface
+        public void shareImageTo(final String name, final String base64, final String phone) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists()) { dir.mkdirs(); }
+                File out = new File(dir, new File(name).getName());
+                try (FileOutputStream os = new FileOutputStream(out)) {
+                    os.write(bytes);
+                }
+                final Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
+                final String digits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+                runOnUiThread(() -> {
+                    String[] pkgs = { "com.whatsapp", "com.whatsapp.w4b" };
+                    for (String pkg : pkgs) {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_SEND);
+                            i.setType("image/png");
+                            i.setPackage(pkg);
+                            i.putExtra(Intent.EXTRA_STREAM, uri);
+                            if (!digits.isEmpty()) { i.putExtra("jid", digits + "@s.whatsapp.net"); }
+                            i.setClipData(ClipData.newRawUri("", uri));
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(i);
+                            return;
+                        } catch (Exception ignored) {
+                            // coba WhatsApp Business, lalu menu bagikan biasa
+                        }
+                    }
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType("image/png");
+                        i.putExtra(Intent.EXTRA_STREAM, uri);
+                        i.setClipData(ClipData.newRawUri("", uri));
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(i, "Kirim gambar"));
+                    } catch (Exception e) {
+                        notifyImage(false, "Gagal membagikan gambar: " + e.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                notifyImage(false, "Gagal membagikan gambar: " + e.getMessage());
+            }
+        }
+
         /** Buka tautan luar (WhatsApp, Saweria, RawBT) di aplikasi lain. */
         @JavascriptInterface
         public void openExternal(final String url) {
