@@ -774,6 +774,7 @@ var SETTING_DEFAULTS = {
   tax_rate: '0', paper_width: '80', receipt_footer: 'Terima kasih atas kunjungan Anda.',
   show_logo_on_receipt: '1', auto_print: '0', inv_code: '200', inv_year: '', inv_next: '1',
   theme_brand: '', theme_accent: '', theme_pay: '', theme_bar: '',
+  wa_tpl_receipt: '', wa_tpl_order: '',   // templat pesan WhatsApp; kosong = bawaan
   cost_mode: 'item'   // 'item' = modal per produk; 'production' = modal belanja produksi (catatan bebas)
 };
 
@@ -886,7 +887,8 @@ function createBackend_(P) {
       inv_preview: yy + '-' + (s.inv_code || '200') + '-' + pad_(next, 6),
       store_logo: parts.join(''), qris_ready: qrisReady,
       theme: { brand: s.theme_brand, accent: s.theme_accent, pay: s.theme_pay, bar: s.theme_bar },
-      cost_mode: s.cost_mode === 'production' ? 'production' : 'item'
+      cost_mode: s.cost_mode === 'production' ? 'production' : 'item',
+      wa_tpl_receipt: s.wa_tpl_receipt || '', wa_tpl_order: s.wa_tpl_order || ''
     };
   }
   function invoiceEligible(t) {
@@ -1586,6 +1588,7 @@ function createBackend_(P) {
     if (p.paper_width !== undefined) { set.paper_width = Number(p.paper_width) === 58 ? '58' : '80'; }
     if (p.show_logo_on_receipt !== undefined) { set.show_logo_on_receipt = p.show_logo_on_receipt ? '1' : '0'; }
     if (p.auto_print !== undefined) { set.auto_print = p.auto_print ? '1' : '0'; }
+    ['wa_tpl_receipt', 'wa_tpl_order'].forEach(function (k) { if (p[k] !== undefined) { set[k] = String(p[k] || '').replace(/\r/g, '').slice(0, 2000); } });
     if (p.cost_mode !== undefined) { set.cost_mode = p.cost_mode === 'production' ? 'production' : 'item'; }
     if (p.theme && typeof p.theme === 'object') {
       ['brand', 'accent', 'pay', 'bar'].forEach(function (k) {
@@ -2951,8 +2954,48 @@ async function strukGambar(html, no, send, phone) {
     if (send) { toast('Gambar struk diunduh. Lampirkan gambarnya di WhatsApp.', 'ok'); } else if (!DESKTOP) { toast('Gambar struk diunduh.', 'ok'); }
   } catch (e) { toast('Gagal membuat gambar struk: ' + (e && e.message || e), 'err'); }
 }
-const STRUK_BTN = '<button type="button" class="btn" id="rcWa">Kirim WhatsApp</button><button type="button" class="btn" id="rcImg">Simpan gambar</button>';
+/** Templat pesan WhatsApp bawaan; admin dapat mengubahnya di Pengaturan. {kode} diganti isinya; baris yang semua kodenya kosong dibuang. */
+const WA_TPL = {
+  receipt: '*{toko}*\nTelp. {telp_toko}\n\nNo: {no}\nTanggal: {tanggal}\nPelanggan: {pelanggan}\n\n{item}\n\nSubtotal: {subtotal}\nDiskon: {diskon}\nPajak: {pajak}\n*TOTAL: {total}*\nBayar ({metode}): {bayar}\nKembali: {kembali}\n\n{footer}',
+  order: '*{toko}*\n*SLIP PESANAN*\nNo: {no}\nTanggal: {tanggal}\nPelanggan: {pelanggan}\nDiambil/dikirim: {jatuh_tempo}\nCatatan: {catatan}\n\n{item}\n\n*TOTAL: {total}*\nDP ({metode_dp}): {dp}\n*Sisa bayar: {sisa}*\n\nPesanan belum lunas. Terima kasih.'
+};
+const WA_CODES = {
+  receipt: ['toko', 'telp_toko', 'no', 'tanggal', 'kasir', 'pelanggan', 'item', 'subtotal', 'diskon', 'pajak', 'total', 'metode', 'bayar', 'kembali', 'footer'],
+  order: ['toko', 'telp_toko', 'no', 'tanggal', 'kasir', 'pelanggan', 'telp_pelanggan', 'jatuh_tempo', 'catatan', 'item', 'subtotal', 'diskon', 'total', 'metode_dp', 'dp', 'sisa']
+};
+function renderTpl(tpl, v) {
+  const out = []; String(tpl).replace(/\r/g, '').split('\n').forEach(line => {
+    const codes = line.match(/\{[a-z_]+\}/g);
+    if (codes && codes.every(c => !String(v[c.slice(1, -1)] === undefined ? '' : v[c.slice(1, -1)]).trim())) { return; }   // semua kode di baris kosong: baris dibuang
+    out.push(line.replace(/\{([a-z_]+)\}/g, (m, k) => v[k] === undefined ? m : v[k]));
+  });
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+const rpT = n => 'Rp ' + int(n);
+const waItems = (items, sub) => items.map(i => i.name + '\n   ' + int(i.qty) + ' x ' + int(i.price) + ' = ' + int(sub(i))).join('\n');
+function receiptVars(t) {
+  const s = ST();
+  return { toko: s.store_name, telp_toko: s.store_phone, no: t.invoice_no, tanggal: dmyhm(t.date), kasir: t.cashier || '', pelanggan: t.customer || '', item: waItems(t.items, i => i.subtotal),
+    subtotal: rpT(t.subtotal), diskon: t.discount_amount > 0 ? '-' + rpT(t.discount_amount) : '', pajak: t.tax_rate > 0 ? rpT(t.tax_amount) : '', total: rpT(t.grand_total),
+    metode: PAY[t.method] || t.method, bayar: rpT(t.amount_paid), kembali: t.method === 'cash' ? rpT(t.change) : '', footer: s.receipt_footer || '' };
+}
+function orderVars(o) {
+  const s = ST(), total = orderTotal(o), dp = o.dp_amount || 0, sub = o.subtotal || 0;
+  const disc = o.discount_type === 'percent' ? Math.round(sub * Math.min(o.discount_value, 100) / 100) : o.discount_type === 'amount' ? Math.min(Math.round(o.discount_value), sub) : 0;
+  return { toko: s.store_name, telp_toko: s.store_phone, no: o.order_no, tanggal: dmyhm(o.date), kasir: o.user_name || '', pelanggan: o.customer_name || '', telp_pelanggan: o.customer_phone || '',
+    jatuh_tempo: o.due_date ? dmy(o.due_date) : '', catatan: o.note || '', item: waItems(o.items, i => i.price * i.qty), subtotal: rpT(sub), diskon: disc > 0 ? '-' + rpT(disc) : '', total: rpT(total),
+    metode_dp: dp > 0 ? (PAY[o.dp_method] || o.dp_method) : '', dp: dp > 0 ? rpT(dp) : '', sisa: dp > 0 ? rpT(Math.max(0, total - dp)) : '' };
+}
+const receiptText = t => renderTpl(ST().wa_tpl_receipt || WA_TPL.receipt, receiptVars(t));
+const orderText = o => renderTpl(ST().wa_tpl_order || WA_TPL.order, orderVars(o));
+/** Buka chat WhatsApp pelanggan dengan teks terisi (tanpa nomor: pengguna memilih kontak). */
+function waChat(phone, text) {
+  const a = document.createElement('a'); a.href = 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text); a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+const STRUK_BTN = '<button type="button" class="btn" id="rcWt">WhatsApp teks</button><button type="button" class="btn" id="rcWa">Kirim WhatsApp</button><button type="button" class="btn" id="rcImg">Simpan gambar</button>';
 function bindStruk(m, html, no, who) {
+  m.$('#rcWt').onclick = () => waChat(waPhoneOf(who), who && who.invoice_no ? receiptText(who) : orderText(who));
   m.$('#rcWa').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, true, waPhoneOf(who)));
   m.$('#rcImg').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, false));
 }
@@ -4680,7 +4723,7 @@ function drawPesanan() {
   $('#ocount').textContent = list.length + ' pesanan';
   el.innerHTML = list.length ? '<div class="tscroll"><table class="t"><thead><tr><th>No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
     list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr><td><b>' + esc(o.order_no) + '</b><br><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td>' + esc(o.customer_name) + '<br><small class="muted">' + esc(o.customer_phone || '') + '</small></td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
-      '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip (teks) ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
     : '<div class="empty"><strong>' + (O.list.length ? 'Tidak ada hasil' : 'Belum ada pesanan') + '</strong>' + (O.list.length ? 'Ubah filter atau kata kunci.' : 'Isi keranjang di Kasir lalu tekan “Simpan sebagai pesanan”.') + '</div>';
 }
 Object.assign(INP, { ordQ: debounce(t => { S.ord.q = t.value; drawPesanan(); }, 120) });
@@ -4688,7 +4731,7 @@ Object.assign(CHG, { ordFilter(t) { S.ord.f = t.value; drawPesanan(); } });
 Object.assign(ACT, {
   orderWa(t) {
     const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (!o) { return; }
-    run(t, () => strukGambar(orderSlipHtml(o, 80), o.order_no, true, waNumber(o.customer_phone)));
+    waChat(waNumber(o.customer_phone), orderText(o));
   },
   orderView(t) {
     const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (!o) { return; }
@@ -5777,6 +5820,12 @@ function viewPengaturan() {
     '<div class="card"><div class="card-head"><h2>Cara hitung modal</h2></div><div class="card-body">' +
       '<label class="field"><span>Laba dihitung dari</span><select id="sCostMode"><option value="item">Modal per item (harga modal diisi di tiap produk)</option><option value="production">Modal belanja produksi (catatan belanja bahan per tanggal)</option></select></label>' +
       '<small class="muted">Hanya satu cara yang aktif supaya modal tidak terhitung dua kali. Mengganti cara tidak menghapus data. Pada mode belanja produksi muncul menu <b>Modal Produksi</b>, dan laba per produk tidak ditampilkan di laporan.</small></div></div>' +
+    '<div class="card"><div class="card-head"><h2>Pesan WhatsApp ke pelanggan</h2></div><div class="card-body">' +
+      '<p class="muted" style="margin:0 0 12px">Isi pesan teks yang dikirim lewat tombol <b>WhatsApp</b> di struk dan daftar pesanan. Tulis bebas; kode dalam kurung kurawal diganti otomatis. Baris yang kodenya kosong (misalnya diskon) tidak ditampilkan. Gunakan <code>*teks*</code> untuk huruf tebal.</p>' +
+      ['receipt', 'order'].map(k => '<label class="field"><span>' + (k === 'receipt' ? 'Pesan struk' : 'Pesan slip pesanan') + '</span><textarea id="sWa' + k + '" rows="11" maxlength="2000" style="font-family:monospace">' + esc(s['wa_tpl_' + k] || WA_TPL[k]) + '</textarea>' +
+        '<small>Kode: ' + WA_CODES[k].map(c => '<code>{' + c + '}</code>').join(' ') + '</small>' +
+        '<span class="actions" style="margin-top:6px"><button type="button" class="btn btn-sm" data-act="waTplSample" data-k="' + k + '">Lihat contoh</button><button type="button" class="btn btn-sm" data-act="waTplReset" data-k="' + k + '">Kembalikan bawaan</button></span></label>').join('') +
+    '</div></div>' +
     '<div class="card"><div class="card-head"><h2>Kasir & struk</h2></div><div class="card-body"><div class="grid3">' +
       '<label class="field"><span>Pajak / PPN (%)</span><input id="sTaxRate" type="text" inputmode="decimal" value="' + s.tax_rate + '"><small>0 = tanpa pajak.</small></label>' +
       '<label class="field"><span>Kertas struk bawaan</span><select id="sPaper"><option value="80">80 mm</option><option value="58">58 mm</option></select></label><div></div></div>' +
@@ -6154,6 +6203,14 @@ const refreshBrand = () => { const b = $('.topbar .brand'); if (b) { b.outerHTML
 Object.assign(ACT, {
   qrisDel() { run(null, async () => { S.settings = await api('settingsSave', { qris_delete: true }); S.qrisImg = ''; markStale(); drawQris(); toast('Gambar QRIS dihapus.', 'ok'); }); },
   logoDel() { run(null, async () => { S.settings = await api('settingsSave', { logo_delete: true }); markStale(); drawLogo(); refreshBrand(); toast('Logo dihapus.', 'ok'); }); },
+  waTplReset(t) { const k = t.dataset.k; $('#sWa' + k).value = WA_TPL[k]; toast('Dikembalikan ke bawaan. Klik Simpan pengaturan.', 'ok'); },
+  waTplSample(t) {
+    const k = t.dataset.k, tpl = $('#sWa' + k).value;
+    const v = k === 'receipt' ? { toko: ST().store_name, telp_toko: ST().store_phone, no: '26-200-000153', tanggal: '18/12/2026 22:13', kasir: 'Admin', pelanggan: 'Pelanggan Contoh', item: 'Air Mineral 600 ml\n   2 x 3.500 = 7.000\nTeh Botol 350 ml\n   3 x 5.000 = 15.000', subtotal: 'Rp 22.000', diskon: '', pajak: '', total: 'Rp 22.000', metode: 'Tunai', bayar: 'Rp 100.000', kembali: 'Rp 78.000', footer: ST().receipt_footer }
+      : { toko: ST().store_name, telp_toko: ST().store_phone, no: 'PO-261218-001', tanggal: '18/12/2026 22:13', kasir: 'Admin', pelanggan: 'Bu Sari', telp_pelanggan: '0812-9999-0000', jatuh_tempo: '20/12/2026', catatan: '', item: 'Air Mineral 600 ml\n   3 x 3.500 = 10.500', subtotal: 'Rp 10.500', diskon: '', total: 'Rp 10.500', metode_dp: 'Tunai', dp: 'Rp 5.000', sisa: 'Rp 5.500' };
+    const m = openModal({ title: 'Contoh pesan', body: '<pre style="white-space:pre-wrap;margin:0;font-family:inherit">' + esc(renderTpl(tpl, v)) + '</pre><p class="muted" style="margin:10px 0 0;font-size:13px">Data contoh. Baris dengan kode kosong tidak ditampilkan.</p>', foot: '<button type="button" class="btn" data-close2>Tutup</button>' });
+    m.$('[data-close2]').onclick = () => m.close();
+  },
   setSave(t) {
     run(t, async () => {
       S.settings = await api('settingsSave', {
@@ -6161,6 +6218,7 @@ Object.assign(ACT, {
         inv_code: $('#sCode').value, inv_next: moneyVal($('#sNext').value), bank_name: $('#sBank').value, bank_account: $('#sAcc').value, bank_holder: $('#sHolder').value,
         tax_rate: String($('#sTaxRate').value).replace(',', '.'), paper_width: Number($('#sPaper').value), receipt_footer: $('#sFoot').value,
         show_logo_on_receipt: $('#sLogoRc').checked, auto_print: $('#sAuto').checked, cost_mode: $('#sCostMode').value,
+        wa_tpl_receipt: $('#sWareceipt').value.trim() === WA_TPL.receipt ? '' : $('#sWareceipt').value, wa_tpl_order: $('#sWaorder').value.trim() === WA_TPL.order ? '' : $('#sWaorder').value,
         theme: themeBody()   // warna yang sedang dipilih ikut tersimpan (tidak hanya lewat "Simpan warna")
       });
       S.themeDraft = null; applyColors(S.settings.theme, true); renderNav();
