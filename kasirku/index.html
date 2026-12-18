@@ -1311,14 +1311,16 @@ function createBackend_(P) {
     if (!t) { fail('Transaksi tidak ditemukan.'); }
     if (user.role !== 'admin' && t.user_id !== user.id) { fail('Anda hanya dapat melihat transaksi milik sendiri.', 'FORBIDDEN'); }
     var items = db.all('TxItems').filter(function (i) { return i.tx_id === t.id; });
-    return txPayload(t, items);
+    var tp = txPayload(t, items), cc = t.customer_id ? db.all('Customers').filter(function (x) { return x.id === t.customer_id; })[0] : null;
+    if (cc) { tp.customer_phone = cc.phone; }
+    return tp;
   }
   A.txGet = { roles: ['admin', 'kasir'], run: function (p, user) { return loadTx(p.id, user); } };
   A.invoiceGet = { roles: ['admin', 'kasir'], run: function (p, user) {
     var t = loadTx(p.id, user);
     if (!t.invoice_eligible) { fail('Invoice hanya untuk pelanggan terdaftar dengan pembayaran tunai atau transfer.'); }
     var c = db.all('Customers').filter(function (x) { return x.id === t.customer_id; })[0];
-    if (c) { t.customer = c.name; t.customer_addr = c.address; }
+    if (c) { t.customer = c.name; t.customer_addr = c.address; t.customer_phone = c.phone; }
     return t;
   } };
 
@@ -2921,12 +2923,24 @@ async function receiptCanvas(html) {
   return c;
 }
 /** Simpan struk sebagai gambar (send = false) atau bagikan, mis. ke WhatsApp (send = true). */
-async function strukGambar(html, no, send) {
+/** Nomor WhatsApp internasional (62…) dari nomor tercatat; kosong bila tidak valid. */
+function waNumber(v) {
+  let d = String(v || '').replace(/\D+/g, ''); if (!d) { return ''; }
+  if (d.startsWith('00')) { d = d.slice(2); } else if (d.startsWith('0')) { d = '62' + d.slice(1); } else if (d.startsWith('8')) { d = '62' + d; }
+  return /^[1-9]\d{8,14}$/.test(d) ? d : '';
+}
+const waPhoneOf = x => waNumber(x && (x.customer_phone || ((S.customers || []).find(c => c.id === x.customer_id) || {}).phone));
+async function strukGambar(html, no, send, phone) {
   if (ANDROID && !(send ? ANDROID.shareImage : ANDROID.saveImage)) { toast('Aplikasi APK ini belum mendukung. Pasang APK PinaPos versi terbaru.', 'err'); return; }
   try {
     const name = 'struk-' + String(no || 'pinapos').replace(/[^A-Za-z0-9_-]+/g, '-') + '.png';
     const data = (await receiptCanvas(html)).toDataURL('image/png'), b64 = data.slice(data.indexOf(',') + 1);
-    if (ANDROID) { if (send) { ANDROID.shareImage(name, b64); } else { ANDROID.saveImage(name, b64); } return; }
+    if (ANDROID) { if (send && phone && ANDROID.shareImageTo) { ANDROID.shareImageTo(name, b64, phone); } else if (send) { ANDROID.shareImage(name, b64); } else { ANDROID.saveImage(name, b64); } return; }
+    if (send && phone) {   // web/PWA: WhatsApp tidak bisa menerima lampiran lewat tautan, jadi gambar diunduh lalu chat pelanggan dibuka
+      const a = document.createElement('a'); a.href = data; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      toast('Gambar struk diunduh. Lampirkan di chat WhatsApp yang terbuka.', 'ok');
+      setTimeout(() => window.open('https://wa.me/' + phone, '_blank', 'noopener'), 600); return;
+    }
     if (send && !DESKTOP && navigator.canShare) {
       const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name, { type: 'image/png' });
       if (navigator.canShare({ files: [file] })) {
@@ -2938,8 +2952,8 @@ async function strukGambar(html, no, send) {
   } catch (e) { toast('Gagal membuat gambar struk: ' + (e && e.message || e), 'err'); }
 }
 const STRUK_BTN = '<button type="button" class="btn" id="rcWa">Kirim WhatsApp</button><button type="button" class="btn" id="rcImg">Simpan gambar</button>';
-function bindStruk(m, html, no) {
-  m.$('#rcWa').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, true));
+function bindStruk(m, html, no, who) {
+  m.$('#rcWa').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, true, waPhoneOf(who)));
   m.$('#rcImg').onclick = e => run(e.currentTarget, () => strukGambar(html(), no, false));
 }
 function printReceipt(t) { printDoc(receiptHtml(t, S.paper), 'size:' + S.paper + 'mm auto;margin:0'); }
@@ -2955,7 +2969,7 @@ function openReceiptPreview(t) {
     foot: '<button class="btn" data-close2>Tutup</button><button type="button" class="btn" data-act="prnSetup" title="Atur printer struk">🖨 Printer</button>' + STRUK_BTN + '<button class="btn btn-primary" id="rcPrint">Cetak Struk</button>'
   });
   m.$('[data-close2]').onclick = () => m.close();
-  bindStruk(m, () => receiptHtml(t, 80), t.invoice_no);
+  bindStruk(m, () => receiptHtml(t, 80), t.invoice_no, t);
   const draw = () => { $('#rcPreviewPaper', m.el).innerHTML = receiptHtml(t, paper); };
   $$('input[name="rcPaper"]', m.el).forEach(el => el.addEventListener('change', () => { paper = Number(el.value); S.paper = paper; store.set('ksr_paper', S.paper); draw(); }));
   m.$('#rcPrint').onclick = () => printDoc(receiptHtml(t, paper), 'size:' + paper + 'mm auto;margin:0');
@@ -4293,7 +4307,7 @@ function showDone(tx) {
   draw();
   m.$$('[data-w]').forEach(b => b.addEventListener('click', () => { S.paper = Number(b.dataset.w); store.set('ksr_paper', S.paper); m.$$('[data-w]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
   m.$('#prRc').onclick = () => printReceipt(tx);
-  bindStruk(m, () => receiptHtml(tx, 80), tx.invoice_no);
+  bindStruk(m, () => receiptHtml(tx, 80), tx.invoice_no, tx);
   if (inv) { m.$('#prInv').onclick = e => run(e.currentTarget, () => showInvoice(tx.id)); }
   m.$('#newTx').onclick = () => m.close();
   if (ST().auto_print && !inv) { setTimeout(() => printReceipt(tx), 250); }
@@ -4402,7 +4416,7 @@ function orderSavedBox(o) {
   });
   m.$('[data-close2]').onclick = () => m.close();
   m.$('#oPrint').onclick = () => printOrderSlip(o);
-  bindStruk(m, () => orderSlipHtml(o, 80), o.order_no);
+  bindStruk(m, () => orderSlipHtml(o, 80), o.order_no, o);
 }
 /* ---------- warna & logo gambar Status WA ---------- */
 /** Warna gambar mengikuti tema aplikasi; tema bawaan memakai warna asli. */
@@ -4666,12 +4680,16 @@ function drawPesanan() {
   $('#ocount').textContent = list.length + ' pesanan';
   el.innerHTML = list.length ? '<div class="tscroll"><table class="t"><thead><tr><th>No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
     list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr><td><b>' + esc(o.order_no) + '</b><br><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td>' + esc(o.customer_name) + '<br><small class="muted">' + esc(o.customer_phone || '') + '</small></td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
-      '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
     : '<div class="empty"><strong>' + (O.list.length ? 'Tidak ada hasil' : 'Belum ada pesanan') + '</strong>' + (O.list.length ? 'Ubah filter atau kata kunci.' : 'Isi keranjang di Kasir lalu tekan “Simpan sebagai pesanan”.') + '</div>';
 }
 Object.assign(INP, { ordQ: debounce(t => { S.ord.q = t.value; drawPesanan(); }, 120) });
 Object.assign(CHG, { ordFilter(t) { S.ord.f = t.value; drawPesanan(); } });
 Object.assign(ACT, {
+  orderWa(t) {
+    const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (!o) { return; }
+    run(t, () => strukGambar(orderSlipHtml(o, 80), o.order_no, true, waNumber(o.customer_phone)));
+  },
   orderView(t) {
     const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (!o) { return; }
     const st = ORD_ST[o.status] || [o.status, ''];
@@ -4686,7 +4704,7 @@ Object.assign(ACT, {
     });
     m.$('[data-close2]').onclick = () => m.close();
     m.$('#oPrint').onclick = () => printOrderSlip(o);
-    bindStruk(m, () => orderSlipHtml(o, 80), o.order_no);
+    bindStruk(m, () => orderSlipHtml(o, 80), o.order_no, o);
     if (o.status === 'baru') {
       m.$('#oEdit').onclick = () => { m.close(); editOrder(o); };
       m.$('#oGo').onclick = () => { m.close(); loadOrderToCart(o); };
