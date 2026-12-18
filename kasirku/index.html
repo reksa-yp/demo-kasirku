@@ -774,7 +774,7 @@ var SETTING_DEFAULTS = {
   tax_rate: '0', paper_width: '80', receipt_footer: 'Terima kasih atas kunjungan Anda.',
   show_logo_on_receipt: '1', auto_print: '0', inv_code: '200', inv_year: '', inv_next: '1',
   theme_brand: '', theme_accent: '', theme_pay: '', theme_bar: '',
-  wa_tpl_receipt: '', wa_tpl_order: '',   // templat pesan WhatsApp; kosong = bawaan
+  wa_tpl_receipt: '', wa_tpl_order: '', wa_app: 'wa',   // templat pesan WhatsApp; kosong = bawaan
   cost_mode: 'item'   // 'item' = modal per produk; 'production' = modal belanja produksi (catatan bebas)
 };
 
@@ -888,7 +888,7 @@ function createBackend_(P) {
       store_logo: parts.join(''), qris_ready: qrisReady,
       theme: { brand: s.theme_brand, accent: s.theme_accent, pay: s.theme_pay, bar: s.theme_bar },
       cost_mode: s.cost_mode === 'production' ? 'production' : 'item',
-      wa_tpl_receipt: s.wa_tpl_receipt || '', wa_tpl_order: s.wa_tpl_order || ''
+      wa_tpl_receipt: s.wa_tpl_receipt || '', wa_tpl_order: s.wa_tpl_order || '', wa_app: ['wa', 'biz', 'auto'].indexOf(s.wa_app) >= 0 ? s.wa_app : 'wa'
     };
   }
   function invoiceEligible(t) {
@@ -1588,6 +1588,7 @@ function createBackend_(P) {
     if (p.paper_width !== undefined) { set.paper_width = Number(p.paper_width) === 58 ? '58' : '80'; }
     if (p.show_logo_on_receipt !== undefined) { set.show_logo_on_receipt = p.show_logo_on_receipt ? '1' : '0'; }
     if (p.auto_print !== undefined) { set.auto_print = p.auto_print ? '1' : '0'; }
+    if (p.wa_app !== undefined) { set.wa_app = ['wa', 'biz', 'auto'].indexOf(p.wa_app) >= 0 ? p.wa_app : 'wa'; }
     ['wa_tpl_receipt', 'wa_tpl_order'].forEach(function (k) { if (p[k] !== undefined) { set[k] = String(p[k] || '').replace(/\r/g, '').slice(0, 2000); } });
     if (p.cost_mode !== undefined) { set.cost_mode = p.cost_mode === 'production' ? 'production' : 'item'; }
     if (p.theme && typeof p.theme === 'object') {
@@ -2938,7 +2939,7 @@ async function strukGambar(html, no, send, phone) {
   try {
     const name = 'struk-' + String(no || 'pinapos').replace(/[^A-Za-z0-9_-]+/g, '-') + '.png';
     const data = (await receiptCanvas(html)).toDataURL('image/png'), b64 = data.slice(data.indexOf(',') + 1);
-    if (ANDROID) { if (send && phone && ANDROID.shareImageTo) { ANDROID.shareImageTo(name, b64, phone); } else if (send) { ANDROID.shareImage(name, b64); } else { ANDROID.saveImage(name, b64); } return; }
+    if (ANDROID) { if (send && phone && ANDROID.shareImageTo) { ANDROID.shareImageTo(name, b64, phone, ST().wa_app || 'wa'); } else if (send) { ANDROID.shareImage(name, b64); } else { ANDROID.saveImage(name, b64); } return; }
     if (send && phone) {   // web/PWA: WhatsApp tidak bisa menerima lampiran lewat tautan, jadi gambar diunduh lalu chat pelanggan dibuka
       const a = document.createElement('a'); a.href = data; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       toast('Gambar struk diunduh. Lampirkan di chat WhatsApp yang terbuka.', 'ok');
@@ -2990,6 +2991,7 @@ const receiptText = t => renderTpl(ST().wa_tpl_receipt || WA_TPL.receipt, receip
 const orderText = o => renderTpl(ST().wa_tpl_order || WA_TPL.order, orderVars(o));
 /** Buka chat WhatsApp pelanggan dengan teks terisi (tanpa nomor: pengguna memilih kontak). */
 function waChat(phone, text) {
+  if (ANDROID && ANDROID.openWhatsApp) { ANDROID.openWhatsApp('https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text), ST().wa_app || 'wa'); return; }
   const a = document.createElement('a'); a.href = 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text); a.target = '_blank'; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
 }
@@ -5822,6 +5824,7 @@ function viewPengaturan() {
       '<small class="muted">Hanya satu cara yang aktif supaya modal tidak terhitung dua kali. Mengganti cara tidak menghapus data. Pada mode belanja produksi muncul menu <b>Modal Produksi</b>, dan laba per produk tidak ditampilkan di laporan.</small></div></div>' +
     '<div class="card"><div class="card-head"><h2>Pesan WhatsApp ke pelanggan</h2></div><div class="card-body">' +
       '<p class="muted" style="margin:0 0 12px">Isi pesan teks yang dikirim lewat tombol <b>WhatsApp</b> di struk dan daftar pesanan. Tulis bebas; kode dalam kurung kurawal diganti otomatis. Baris yang kodenya kosong (misalnya diskon) tidak ditampilkan. Gunakan <code>*teks*</code> untuk huruf tebal.</p>' +
+      '<label class="field"><span>Aplikasi WhatsApp yang dibuka</span><select id="sWaApp"><option value="wa">WhatsApp biasa</option><option value="biz">WhatsApp Business</option><option value="auto">Ikuti pilihan HP</option></select><small>Berlaku di aplikasi Android (APK). Di web/PWA, aplikasi yang terbuka mengikuti pengaturan HP.</small></label>' +
       ['receipt', 'order'].map(k => '<label class="field"><span>' + (k === 'receipt' ? 'Pesan struk' : 'Pesan slip pesanan') + '</span><textarea id="sWa' + k + '" rows="11" maxlength="2000" style="font-family:monospace">' + esc(s['wa_tpl_' + k] || WA_TPL[k]) + '</textarea>' +
         '<small>Kode: ' + WA_CODES[k].map(c => '<code>{' + c + '}</code>').join(' ') + '</small>' +
         '<span class="actions" style="margin-top:6px"><button type="button" class="btn btn-sm" data-act="waTplSample" data-k="' + k + '">Lihat contoh</button><button type="button" class="btn btn-sm" data-act="waTplReset" data-k="' + k + '">Kembalikan bawaan</button></span></label>').join('') +
@@ -5834,7 +5837,7 @@ function viewPengaturan() {
       '<label class="check" style="display:flex"><input type="checkbox" id="sAuto"' + (s.auto_print ? ' checked' : '') + '> Cetak struk otomatis setelah bayar (transaksi tanpa invoice)</label>' +
       '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="prnSetup">🖨 Atur printer' + (DESKTOP ? '' : ' (Bluetooth / RawBT)') + '</button>' + (DESKTOP ? '<button type="button" class="btn" data-act="scnSetup">Atur scanner</button>' : '') + '<span class="muted">Perangkat ini: ' + prnModeLabel() + '</span></div></div></div>' +
     '<p class="page-note">' + (DESKTOP ? (SY() && SY().status().connected ? 'Data tersimpan di komputer ini dan disinkronkan ke Supabase.' : 'Data tersimpan di komputer ini.') + ' Salinan harian disimpan otomatis. <button type="button" class="btn btn-sm" data-act="deskFolder">Buka folder data</button>' : IS_LOCAL ? 'Aplikasi ini berjalan tanpa server: semua data tersimpan di HP ini. Lakukan <b>Backup data</b> secara rutin.' : IS_DEMO ? (SY() && SY().status().connected ? 'Data tersimpan di browser ini dan disinkronkan ke Supabase.' : 'Mode demo: data hanya tersimpan di browser ini.') : 'Data usaha tersimpan di database MySQL <b>kasirku</b> pada server XAMPP / hosting Anda. Backup rutin lewat phpMyAdmin → Export.') + '</p></div></div>';
-  $('#sPaper').value = String(s.paper_width); $('#sCostMode').value = s.cost_mode;
+  $('#sPaper').value = String(s.paper_width); $('#sCostMode').value = s.cost_mode; $('#sWaApp').value = s.wa_app || 'wa';
   drawLogo(); drawQris(); invPreview(); bindTheme(); if (IS_DEMO) { drawSync(); } drawUpd();
 }
 /** Petunjuk memasang PinaPos di layar utama iPhone/iPad/Android (PWA). Disembunyikan di APK dan bila sudah terpasang. */
@@ -6217,7 +6220,7 @@ Object.assign(ACT, {
         store_name: $('#sName').value, store_address: $('#sAddr').value, store_phone: $('#sPhone').value, store_email: $('#sEmail').value, tax_no: $('#sTax').value,
         inv_code: $('#sCode').value, inv_next: moneyVal($('#sNext').value), bank_name: $('#sBank').value, bank_account: $('#sAcc').value, bank_holder: $('#sHolder').value,
         tax_rate: String($('#sTaxRate').value).replace(',', '.'), paper_width: Number($('#sPaper').value), receipt_footer: $('#sFoot').value,
-        show_logo_on_receipt: $('#sLogoRc').checked, auto_print: $('#sAuto').checked, cost_mode: $('#sCostMode').value,
+        show_logo_on_receipt: $('#sLogoRc').checked, auto_print: $('#sAuto').checked, cost_mode: $('#sCostMode').value, wa_app: $('#sWaApp').value,
         wa_tpl_receipt: $('#sWareceipt').value.trim() === WA_TPL.receipt ? '' : $('#sWareceipt').value, wa_tpl_order: $('#sWaorder').value.trim() === WA_TPL.order ? '' : $('#sWaorder').value,
         theme: themeBody()   // warna yang sedang dipilih ikut tersimpan (tidak hanya lewat "Simpan warna")
       });
