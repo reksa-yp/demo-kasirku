@@ -223,6 +223,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Urutan aplikasi WhatsApp yang dicoba: "biz" = Business dulu, "auto" = biarkan sistem memilih (kosong), selain itu WhatsApp biasa dulu. */
+    private static String[] waPackages(String pref) {
+        if ("auto".equals(pref)) { return new String[0]; }
+        if ("biz".equals(pref)) { return new String[] { "com.whatsapp.w4b", "com.whatsapp" }; }
+        return new String[] { "com.whatsapp", "com.whatsapp.w4b" };
+    }
+
     private void toast(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
     }
@@ -508,7 +515,7 @@ public class MainActivity extends Activity {
          * Bila WhatsApp tidak terpasang atau menolak, jatuh ke menu bagikan biasa.
          */
         @JavascriptInterface
-        public void shareImageTo(final String name, final String base64, final String phone) {
+        public void shareImageTo(final String name, final String base64, final String phone, final String pref) {
             try {
                 byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
                 File dir = new File(getCacheDir(), "share");
@@ -520,7 +527,7 @@ public class MainActivity extends Activity {
                 final Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
                 final String digits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
                 runOnUiThread(() -> {
-                    String[] pkgs = { "com.whatsapp", "com.whatsapp.w4b" };
+                    String[] pkgs = waPackages(pref);
                     for (String pkg : pkgs) {
                         try {
                             Intent i = new Intent(Intent.ACTION_SEND);
@@ -533,7 +540,7 @@ public class MainActivity extends Activity {
                             startActivity(i);
                             return;
                         } catch (Exception ignored) {
-                            // coba WhatsApp Business, lalu menu bagikan biasa
+                            // coba aplikasi berikutnya, lalu menu bagikan biasa
                         }
                     }
                     try {
@@ -550,6 +557,24 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 notifyImage(false, "Gagal membagikan gambar: " + e.getMessage());
             }
+        }
+
+        /** Buka tautan wa.me di WhatsApp sesuai pilihan ("wa", "biz", "auto"); gagal -> tautan biasa. */
+        @JavascriptInterface
+        public void openWhatsApp(final String url, final String pref) {
+            runOnUiThread(() -> {
+                for (String pkg : waPackages(pref)) {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        i.setPackage(pkg);
+                        startActivity(i);
+                        return;
+                    } catch (Exception ignored) {
+                        // aplikasi tidak terpasang: coba yang berikutnya
+                    }
+                }
+                MainActivity.this.openExternal(url);
+            });
         }
 
         /** Buka tautan luar (WhatsApp, Saweria, RawBT) di aplikasi lain. */
