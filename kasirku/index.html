@@ -248,6 +248,7 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .cart-head{ display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); }
 .cart-head h2{ display:flex; align-items:center; gap:8px; font-size:17px; white-space:nowrap; }
 .pill{ min-width:26px; padding:0 8px; text-align:center; font-size:13px; font-weight:700; line-height:24px; color:var(--brand); background:var(--brand-soft); border-radius:999px; }
+.sel-bar{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; padding:10px 14px; background:var(--brand-soft, #e8f3ec); border-bottom:1px solid var(--line); } .sel-bar .actions{ display:flex; gap:8px; }
 .buyer-row{ display:flex; gap:8px; margin-bottom:10px; } .buyer-row input{ flex:1; min-width:0; }
 .cust-btn{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; min-height:38px; padding:0 10px; text-align:left; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .cust-btn span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cust-btn.on{ color:var(--brand); background:var(--brand-soft); border-color:var(--brand); font-weight:600; }
@@ -1032,12 +1033,19 @@ function createBackend_(P) {
     var method = String(p.payment_method || '');
     if (METHODS.indexOf(method) < 0) { fail('Metode pembayaran tidak valid.'); }
     var note = str(p.note, 200, 'Catatan', false);
-    var linkOrder = null;
-    if (p.order_id && !fix) {
-      var oid = refId(p.order_id, 'Pesanan');
-      linkOrder = db.all('Orders').filter(function (x) { return x.id === oid; })[0];
-      if (!linkOrder) { fail('Pesanan tidak ditemukan.'); }
-      if (linkOrder.status !== 'baru') { fail('Pesanan ' + linkOrder.order_no + ' sudah ' + (linkOrder.status === 'selesai' ? 'selesai dibayar' : 'dibatalkan') + '.'); }
+    var linkOrders = [];   // satu pembayaran bisa melunasi beberapa pesanan sekaligus (pembayaran berkelompok)
+    var oids = Array.isArray(p.order_ids) && p.order_ids.length ? p.order_ids : (p.order_id ? [p.order_id] : []);
+    if (oids.length > 50) { fail('Maksimal 50 pesanan sekali bayar.'); }
+    if (!fix) {
+      var seenO = {};
+      oids.forEach(function (raw) {
+        var oid = refId(raw, 'Pesanan');
+        if (seenO[oid]) { return; } seenO[oid] = 1;
+        var ord = db.all('Orders').filter(function (x) { return x.id === oid; })[0];
+        if (!ord) { fail('Pesanan tidak ditemukan.'); }
+        if (ord.status !== 'baru') { fail('Pesanan ' + ord.order_no + ' sudah ' + (ord.status === 'selesai' ? 'selesai dibayar' : 'dibatalkan') + '.'); }
+        linkOrders.push(ord);
+      });
     }
 
     var settings = loadSettings();
@@ -1064,9 +1072,10 @@ function createBackend_(P) {
     subtotal = round2_(subtotal);
     var taxRate = off ? off.tax_rate : fix ? fix.tx.tax_rate : settings.tax_rate;
     var tot = computeTotals(subtotal, discType, discValue, taxRate);
-    if (linkOrder) {   // catat asal pesanan & DP yang sudah diterima sebelumnya
-      var dpDone = Math.min(linkOrder.dp_amount || 0, tot.grand);
-      note = ((note ? note + ' · ' : '') + 'Pesanan ' + linkOrder.order_no + (dpDone > 0 ? ' (DP ' + dpDone + ' sudah diterima)' : '')).slice(0, 200);
+    if (linkOrders.length) {   // catat asal pesanan & DP yang sudah diterima sebelumnya
+      var dpSum = 0; linkOrders.forEach(function (o) { dpSum += o.dp_amount || 0; });
+      var dpDone = Math.min(dpSum, tot.grand);
+      note = ((note ? note + ' · ' : '') + (linkOrders.length > 1 ? 'Pesanan ' : 'Pesanan ') + linkOrders.map(function (o) { return o.order_no; }).join(', ') + (dpDone > 0 ? ' (DP ' + dpDone + ' sudah diterima)' : '')).slice(0, 200);
     }
     if (fix) { note = ('Koreksi dari ' + fix.tx.invoice_no + (note || fix.tx.note ? ' · ' + (note || fix.tx.note.replace(/^Koreksi dari \S+( · )?/, '')) : '')).slice(0, 200); }
     var paid = tot.grand, change = 0;
@@ -1098,13 +1107,13 @@ function createBackend_(P) {
     var saved = db.insertMany('TxItems', itemRows);
     if (fix) {
       voidTx(fix.tx, user, fix.reason, no);
-      linkOrder = db.all('Orders').filter(function (x) { return x.tx_id === fix.tx.id; })[0] || null;
+      linkOrders = db.all('Orders').filter(function (x) { return x.tx_id === fix.tx.id; });
     }
     lines.forEach(function (l) {
       if (l.pr.track_stock) { var cur = db.all('Products').filter(function (x) { return x.id === l.pr.id; })[0]; db.update('Products', l.pr.id, { stock: cur.stock - l.qty }); }
     });
     db.kvWrite({ inv_year: yy, inv_next: String(seq + 1) }, []);
-    if (linkOrder) { db.update('Orders', linkOrder.id, { status: 'selesai', tx_id: tx.id, invoice_no: no }); }
+    linkOrders.forEach(function (o) { db.update('Orders', o.id, { status: 'selesai', tx_id: tx.id, invoice_no: no }); });
     return txPayload(tx, saved);
   } };
 
@@ -2549,7 +2558,7 @@ const store = {
 /* ---------- state ---------- */
 const S = {
   token: null, user: null, settings: {}, products: [], categories: [], customers: [], defaultPw: false,
-  view: 'kasir', cart: [], customerId: 0, buyerName: '', orderId: 0, ord: { list: [], q: '', f: 'baru' }, discType: 'percent', discValue: 0, cat: 'all', q: '', pane: 'catalog',
+  view: 'kasir', cart: [], customerId: 0, buyerName: '', orderId: 0, orderIds: [], ord: { list: [], q: '', f: 'baru', sel: [] }, discType: 'percent', discValue: 0, cat: 'all', q: '', pane: 'catalog',
   paper: Number(store.get('ksr_paper')) === 58 ? 58 : 80,
   sel: { products: new Set(), customers: new Set(), users: new Set() }
 };
@@ -3686,7 +3695,7 @@ async function enter() {
     b = JSON.parse(JSON.stringify(c.b));
   }
   S.user = b.user; S.settings = b.settings; applyColors(S.settings.theme, true); await warmLogo(); S.products = applyQueueStock(b.products); S.categories = b.categories; S.customers = b.customers;
-  S.cart = []; S.fix = null; S.orderId = 0; S.customerId = 0; S.buyerName = ''; S.discValue = 0; S.cat = 'all'; S.q = ''; S.qrisImg = null;
+  S.cart = []; S.fix = null; S.orderId = 0; S.orderIds = []; S.customerId = 0; S.buyerName = ''; S.discValue = 0; S.cat = 'all'; S.q = ''; S.qrisImg = null;
   Object.keys(S.sel).forEach(k => S.sel[k].clear());
   renderShell(); go(location.hash === '#kasir' || S.user.role !== 'admin' || !NET.online ? 'kasir' : 'dashboard');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
@@ -4217,9 +4226,9 @@ function renderTotals() {
   $('#sTotal').textContent = rp(c.grand);
   $('#payBtn').disabled = !S.cart.length;
   $('#payBtn').firstChild.textContent = S.fix ? 'SIMPAN KOREKSI ' : 'BAYAR ';
-  const ob = $('#ordBtn'); if (ob) { ob.hidden = !!S.fix; ob.disabled = !S.cart.length; ob.textContent = S.orderId ? 'Simpan perubahan pesanan' : 'Simpan sebagai pesanan'; }
+  const ob = $('#ordBtn'); if (ob) { ob.hidden = !!S.fix || !!S.orderIds.length; ob.disabled = !S.cart.length; ob.textContent = S.orderId ? 'Simpan perubahan pesanan' : 'Simpan sebagai pesanan'; }
   const bn = $('#ordBanner');
-  if (bn) { const o = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null; bn.hidden = !S.orderId; bn.innerHTML = S.orderId ? '📋 Memproses pesanan <b>' + esc(o ? o.order_no : '') + '</b> <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : ''; }
+  if (bn) { const o = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null; bn.hidden = !S.orderId && !S.orderIds.length; bn.innerHTML = S.orderIds.length ? '📋 Bayar <b>' + S.orderIds.length + ' pesanan</b> sekaligus: ' + esc(groupOrders().map(x => x.order_no).join(', ')) + ' <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : S.orderId ? '📋 Memproses pesanan <b>' + esc(o ? o.order_no : '') + '</b> <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : ''; }
   if (bn && S.fix) { bn.hidden = false; bn.innerHTML = '✏️ Mengoreksi <b>' + esc(S.fix.invoice_no) + '</b> <button type="button" class="linkbtn" data-act="fixCancel">Batalkan koreksi</button>'; }
   const pc = $('#paneCart'); if (pc) { pc.textContent = 'Keranjang' + (S.cart.length ? ' · ' + rp(c.grand) : ''); }
   const cb = $('#cartBar');
@@ -4258,7 +4267,7 @@ function openPay() {
   if (!S.cart.length || modals.length) { return; }
   const c = calcCart(); let method = 'cash';
   const fix = S.fix;
-  const ordL = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null, dp = fix ? fix.total : ordL ? Math.min(ordL.dp_amount || 0, c.grand) : 0, due = c.grand - dp;
+  const ordL = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null, dp = fix ? fix.total : S.orderIds.length ? Math.min(groupOrders().reduce((a, x) => a + (x.dp_amount || 0), 0), c.grand) : ordL ? Math.min(ordL.dp_amount || 0, c.grand) : 0, due = c.grand - dp;
   if (fix) { method = fix.method; }
   const m = openModal({
     title: fix ? 'Simpan koreksi ' + fix.invoice_no : 'Pembayaran', focus: fix ? '#why' : '#paid',
@@ -4311,7 +4320,7 @@ function openPay() {
     if (btn.disabled) { return; } btn.disabled = true; btn.textContent = 'Memproses…';
     const body = {
       ref: m.ref || (m.ref = newRef('tx')),
-      items: S.cart.map(l => ({ product_id: l.product_id, qty: l.qty })), customer_id: S.customerId || 0, buyer_name: S.customerId ? '' : S.buyerName || '', order_id: S.orderId || 0,
+      items: S.cart.map(l => ({ product_id: l.product_id, qty: l.qty })), customer_id: S.customerId || 0, buyer_name: S.customerId ? '' : S.buyerName || '', order_id: S.orderId || 0, order_ids: S.orderIds.length ? S.orderIds.slice() : undefined,
       discount_type: S.discValue > 0 ? S.discType : 'none', discount_value: S.discValue, payment_method: method, amount_paid: amount, note: m.$('#note').value
     };
     if (fix) { body.replaces = fix.id; body.reason = m.$('#why').value.trim(); }
@@ -4322,7 +4331,7 @@ function openPay() {
       if (IS_LOCAL) { store.set('ksr_bkdirty', '1'); }
       tx.items.forEach(i => { const p = S.products.find(x => x.id === i.product_id); if (p && p.track_stock) { p.stock = p.stock - i.qty; } });
       if (fix) { S.products.forEach(p => { if (p.track_stock && fix.qty[p.id]) { p.stock += fix.qty[p.id]; } }); S.fix = null; markStale(); }
-      S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.discValue = 0; S.discType = 'percent'; $('#dVal').value = ''; $('#dType').value = 'percent';
+      S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.orderIds = []; S.discValue = 0; S.discType = 'percent'; $('#dVal').value = ''; $('#dType').value = 'percent';
       S.pane = 'catalog'; const kz = $('#kasir'); if (kz) { kz.dataset.pane = 'catalog'; }
       m.close(); renderCatalog(); renderCart(); showDone(tx);
     } catch (e) {
@@ -4378,14 +4387,14 @@ Object.assign(ACT, {
   inc(t) { const i = Number(t.dataset.i); setQty(i, S.cart[i].qty + 1); },
   dec(t) { const i = Number(t.dataset.i); setQty(i, S.cart[i].qty - 1); },
   rm(t) { S.cart.splice(Number(t.dataset.i), 1); renderCart(); },
-  clearCart() { if (S.cart.length) { confirmBox({ title: 'Kosongkan keranjang?', message: 'Semua item di keranjang akan dihapus.', ok: 'Kosongkan', danger: true }).then(y => { if (y) { if (S.fix) { endFix(); } else { S.cart = []; S.orderId = 0; renderCart(); } } }); } },
+  clearCart() { if (S.cart.length) { confirmBox({ title: 'Kosongkan keranjang?', message: 'Semua item di keranjang akan dihapus.', ok: 'Kosongkan', danger: true }).then(y => { if (y) { if (S.fix) { endFix(); } else { S.cart = []; S.orderId = 0; S.orderIds = []; renderCart(); } } }); } },
   fixCancel() { confirmBox({ title: 'Batalkan koreksi?', message: 'Transaksi ' + S.fix.invoice_no + ' tetap berlaku seperti semula.', ok: 'Batalkan koreksi' }).then(y => { if (y) { endFix(); } }); },
   cat(t) { S.cat = t.dataset.cat; renderCatalog(); },
   pane(t) { S.pane = t.dataset.pane; $('#kasir').dataset.pane = S.pane; window.scrollTo(0, 0); },
   pickCustomer: pickCustomer, pay: openPay,
   orderNew: orderForm,
   scanCam() { openScanner({ title: 'Scan barcode produk', continuous: true, onCode: scanToCart }); },
-  orderDetach() { S.orderId = 0; renderCart(); }
+  orderDetach() { S.orderId = 0; S.orderIds = []; renderCart(); }
 });
 
 /* =====================================================================
@@ -4427,7 +4436,7 @@ function orderForm() {
       dp_amount: moneyVal(m.$('#odp').value), dp_method: m.$('#odm').value
     });
     if (r.customer) { const i = S.customers.findIndex(x => x.id === r.customer.id); if (i >= 0) { S.customers[i] = r.customer; } else { S.customers.push(r.customer); } }
-    S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.discValue = 0; S.discType = 'percent'; const dv = $('#dVal'); if (dv) { dv.value = ''; $('#dType').value = 'percent'; }
+    S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.orderIds = []; S.discValue = 0; S.discType = 'percent'; const dv = $('#dVal'); if (dv) { dv.value = ''; $('#dType').value = 'percent'; }
     S.pane = 'catalog'; const kz = $('#kasir'); if (kz) { kz.dataset.pane = 'catalog'; }
     if (IS_LOCAL) { store.set('ksr_bkdirty', '1'); }
     markStale(); m.close(); renderCart(); toast('Pesanan ' + r.order.order_no + ' disimpan.', 'ok');
@@ -4715,21 +4724,63 @@ async function viewPesanan() {
   const O = S.ord;
   $('#view').innerHTML = '<div class="page">' + pageHead('Pesanan', 'Pesanan pelanggan yang belum dibayar. Pilih <b>Proses &amp; bayar</b> untuk membukanya di kasir.', '<button type="button" class="btn" data-act="orderRekap">Rekap &amp; gambar</button> <button type="button" class="btn btn-primary" data-act="nav" data-v="kasir">+ Pesanan baru</button>') +
     '<div class="card"><div class="toolbar"><select id="of" data-chg="ordFilter" aria-label="Status pesanan">' + [['baru', 'Baru'], ['selesai', 'Selesai'], ['batal', 'Batal'], ['all', 'Semua']].map(o => '<option value="' + o[0] + '"' + (O.f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
-    '<input type="search" placeholder="Cari no. pesanan / pelanggan / telepon…" value="' + esc(O.q) + '" data-inp="ordQ" aria-label="Cari pesanan"><span class="muted" id="ocount"></span></div><div id="oTable"><div class="empty">Memuat…</div></div></div></div>';
+    '<input type="search" placeholder="Cari no. pesanan / pelanggan / telepon / alamat…" value="' + esc(O.q) + '" data-inp="ordQ" aria-label="Cari pesanan"><span class="muted" id="ocount"></span></div><div id="oTable"><div class="empty">Memuat…</div></div></div></div>';
   try { O.list = (await api('orderList')).orders; drawPesanan(); } catch (e) { if (e.code !== 'AUTH') { viewError(e, viewPesanan); } }
 }
 function drawPesanan() {
   const el = $('#oTable'); if (!el) { return; }
   const O = S.ord, q = O.q.trim().toLowerCase();
-  const list = O.list.filter(o => (O.f === 'all' || o.status === O.f) && (!q || (o.order_no + ' ' + o.customer_name + ' ' + o.customer_phone).toLowerCase().includes(q)));
+  const words = q.split(/\s+/).filter(Boolean);   // tiap kata harus ada di no. pesanan / nama / telepon / alamat (urutan bebas)
+  const list = O.list.filter(o => (O.f === 'all' || o.status === O.f) && (!words.length || ((hay) => words.every(w => hay.includes(w)))((o.order_no + ' ' + o.customer_name + ' ' + o.customer_phone + ' ' + (o.customer_addr || '')).toLowerCase())));
   $('#ocount').textContent = list.length + ' pesanan';
-  el.innerHTML = list.length ? '<div class="tscroll"><table class="t"><thead><tr><th>No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
-    list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr><td><b>' + esc(o.order_no) + '</b><br><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td>' + esc(o.customer_name) + '<br><small class="muted">' + esc(o.customer_phone || '') + '</small></td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
+  O.sel = O.sel.filter(id => O.list.some(o => o.id === id && o.status === 'baru'));
+  const selectable = list.filter(o => o.status === 'baru'), allOn = selectable.length > 0 && selectable.every(o => O.sel.includes(o.id));
+  const chosen = O.list.filter(o => O.sel.includes(o.id)), chTotal = chosen.reduce((a, o) => a + orderTotal(o), 0), chDp = chosen.reduce((a, o) => a + (o.dp_amount || 0), 0);
+  const bar = O.sel.length ? '<div class="sel-bar"><span><b>' + O.sel.length + ' pesanan dipilih</b> · Total ' + rp(chTotal) + (chDp > 0 ? ' · DP ' + rp(chDp) : '') + ' · <b>Sisa ' + rp(Math.max(0, chTotal - chDp)) + '</b></span><span class="actions"><button type="button" class="btn btn-sm" data-act="ordSelClear">Batal pilih</button><button type="button" class="btn btn-sm btn-primary" data-act="orderGroupPay">Bayar sekaligus</button></span></div>' : '';
+  el.innerHTML = bar + (list.length ? '<div class="tscroll"><table class="t"><thead><tr><th>' + (selectable.length ? '<input type="checkbox" data-chg="ordSelAll" aria-label="Pilih semua pesanan baru yang tampil"' + (allOn ? ' checked' : '') + '> ' : '') + 'No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
+    list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr><td>' + (o.status === 'baru' ? '<input type="checkbox" data-chg="ordSel" data-id="' + o.id + '" aria-label="Pilih pesanan ' + esc(o.order_no) + '"' + (O.sel.includes(o.id) ? ' checked' : '') + '> ' : '') + '<b>' + esc(o.order_no) + '</b><br><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td>' + esc(o.customer_name) + '<br><small class="muted">' + esc(o.customer_phone || '') + '</small>' + (o.customer_addr ? '<br><small class="muted">' + esc(o.customer_addr.length > 70 ? o.customer_addr.slice(0, 70) + '…' : o.customer_addr) + '</small>' : '') + '</td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
       '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip (teks) ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
-    : '<div class="empty"><strong>' + (O.list.length ? 'Tidak ada hasil' : 'Belum ada pesanan') + '</strong>' + (O.list.length ? 'Ubah filter atau kata kunci.' : 'Isi keranjang di Kasir lalu tekan “Simpan sebagai pesanan”.') + '</div>';
+    : '<div class="empty"><strong>' + (O.list.length ? 'Tidak ada hasil' : 'Belum ada pesanan') + '</strong>' + (O.list.length ? 'Ubah filter atau kata kunci.' : 'Isi keranjang di Kasir lalu tekan “Simpan sebagai pesanan”.') + '</div>');
+}
+/** Pesanan yang sedang dibayar bersama di kasir. */
+const groupOrders = () => S.ord.list.filter(o => S.orderIds.includes(o.id));
+/** Gabungkan beberapa pesanan baru menjadi satu keranjang untuk dibayar sekaligus (DP tiap pesanan dihitung). */
+async function loadOrdersToCart(orders) {
+  if (orders.length === 1) { return loadOrderToCart(orders[0]); }
+  if (S.cart.length && !(await confirmBox({ title: 'Ganti isi keranjang?', message: 'Keranjang saat ini akan diganti dengan gabungan ' + orders.length + ' pesanan.', ok: 'Lanjutkan' }))) { return; }
+  const byP = new Map(), missing = [];
+  orders.forEach(o => o.items.forEach(i => {
+    const p = S.products.find(x => x.id === i.product_id);
+    if (!p) { missing.push(i.name); return; }
+    const cur = byP.get(p.id);
+    if (cur) { cur.qty += i.qty; } else { byP.set(p.id, { product_id: p.id, name: p.name, price: p.price, qty: i.qty, unit: p.unit, tracked: p.track_stock, max: p.track_stock ? p.stock : 999999 }); }
+  }));
+  if (!byP.size) { toast('Produk pesanan-pesanan ini sudah tidak ada.', 'err'); return; }
+  const cids = [...new Set(orders.map(o => o.customer_id || 0))], sameCust = cids.length === 1 && cids[0] && S.customers.some(c => c.id === cids[0]);
+  const names = [...new Set(orders.map(o => (o.customer_name || '').trim()).filter(Boolean))];
+  const discs = [...new Set(orders.map(o => o.discount_type + ':' + o.discount_value))];
+  let dType = 'percent', dVal = 0;
+  if (discs.length === 1) { dType = orders[0].discount_type === 'amount' ? 'amount' : 'percent'; dVal = orders[0].discount_type === 'none' ? 0 : orders[0].discount_value; }
+  else {   // diskon berbeda-beda: jumlahkan potongan tiap pesanan sebagai diskon nominal
+    dType = 'amount'; dVal = orders.reduce((a, o) => a + (o.discount_type === 'percent' ? Math.round((o.subtotal || 0) * Math.min(o.discount_value, 100) / 100) : o.discount_type === 'amount' ? Math.min(o.discount_value, o.subtotal || 0) : 0), 0);
+  }
+  S.fix = null; S.cart = [...byP.values()]; S.orderId = 0; S.orderIds = orders.map(o => o.id); S.ord.sel = [];
+  S.customerId = sameCust ? cids[0] : 0; S.buyerName = sameCust ? '' : names.join(', ').slice(0, 100);
+  S.discType = dType; S.discValue = dVal; S.pane = 'cart';
+  go('kasir');
+  if (missing.length) { toast('Produk tidak ditemukan dan dilewati: ' + missing.join(', '), 'err'); }
+  else { toast(orders.length + ' pesanan digabung di kasir.', 'ok'); }
 }
 Object.assign(INP, { ordQ: debounce(t => { S.ord.q = t.value; drawPesanan(); }, 120) });
-Object.assign(CHG, { ordFilter(t) { S.ord.f = t.value; drawPesanan(); } });
+Object.assign(CHG, {
+  ordFilter(t) { S.ord.f = t.value; drawPesanan(); },
+  ordSel(t) { const id = Number(t.dataset.id), O = S.ord; O.sel = t.checked ? [...new Set([...O.sel, id])] : O.sel.filter(x => x !== id); drawPesanan(); },
+  ordSelAll(t) {   // pilih / batal pilih semua pesanan baru yang sedang tampil (hasil pencarian)
+    const O = S.ord, q = O.q.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+    const ids = O.list.filter(o => o.status === 'baru' && (O.f === 'all' || O.f === 'baru') && (!words.length || ((hay) => words.every(w => hay.includes(w)))((o.order_no + ' ' + o.customer_name + ' ' + o.customer_phone + ' ' + (o.customer_addr || '')).toLowerCase()))).map(o => o.id);
+    O.sel = t.checked ? [...new Set([...O.sel, ...ids])] : O.sel.filter(x => !ids.includes(x)); drawPesanan();
+  }
+});
 Object.assign(ACT, {
   orderWa(t) {
     const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (!o) { return; }
@@ -4758,6 +4809,8 @@ Object.assign(ACT, {
   },
   orderRekap() { rekapBox(); },
   orderEdit(t) { const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (o) { editOrder(o); } },
+  ordSelClear() { S.ord.sel = []; drawPesanan(); },
+  orderGroupPay() { const O = S.ord; loadOrdersToCart(O.list.filter(o => O.sel.includes(o.id) && o.status === 'baru')); },
   orderProc(t) { const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (o) { loadOrderToCart(o); } }
 });
 /** Ubah pesanan berstatus Baru langsung dari daftar pesanan. */
@@ -4804,7 +4857,7 @@ async function editOrder(o) {
       items: lines.map(l => ({ product_id: l.product_id, qty: l.qty })), discount_type: o.discount_type, discount_value: o.discount_value,
       dp_amount: moneyVal(m.$('#edp').value), dp_method: m.$('#edm').value
     });
-    if (S.orderId === o.id) { S.cart = []; S.orderId = 0; S.discValue = 0; }
+    if (S.orderId === o.id || S.orderIds.includes(o.id)) { S.cart = []; S.orderId = 0; S.orderIds = []; S.discValue = 0; }
     Object.assign(o, r.order); if (IS_LOCAL) { store.set('ksr_bkdirty', '1'); }
     markStale(); m.close(); drawPesanan(); toast('Pesanan ' + o.order_no + ' diperbarui.', 'ok');
   });
@@ -4823,7 +4876,7 @@ async function loadOrderToCart(o) {
     lines.push({ product_id: p.id, name: p.name, price: p.price, qty: i.qty, unit: p.unit, tracked: p.track_stock, max: p.track_stock ? p.stock : 999999 });
   });
   if (!lines.length) { toast('Produk pesanan ini sudah tidak ada.', 'err'); return; }
-  S.fix = null; S.cart = lines; S.orderId = o.id; S.customerId = o.customer_id || 0; S.buyerName = ''; S.discType = o.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = o.discount_type === 'none' ? 0 : o.discount_value; S.pane = 'cart';
+  S.fix = null; S.cart = lines; S.orderId = o.id; S.orderIds = []; S.customerId = o.customer_id || 0; S.buyerName = ''; S.discType = o.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = o.discount_type === 'none' ? 0 : o.discount_value; S.pane = 'cart';
   go('kasir');
   if (missing.length) { toast('Produk tidak ditemukan dan dilewati: ' + missing.join(', '), 'err'); }
   else { toast('Pesanan ' + o.order_no + ' dibuka di kasir.', 'ok'); }
@@ -5782,12 +5835,12 @@ async function startFix(t) {
     lines.push({ product_id: i.product_id, name: i.name, price: i.price, qty: i.qty });
   });
   lines.forEach(l => { const p = S.products.find(x => x.id === l.product_id); l.unit = p ? p.unit : 'pcs'; l.tracked = !!(p && p.track_stock); l.max = l.tracked ? p.stock + fix.qty[l.product_id] : 999999; });
-  S.fix = fix; S.cart = lines; S.orderId = 0; S.customerId = S.customers.some(c => c.id === t.customer_id) ? t.customer_id : 0; S.buyerName = !S.customerId && !t.customer_id ? (t.customer || '') : '';
+  S.fix = fix; S.cart = lines; S.orderId = 0; S.orderIds = []; S.customerId = S.customers.some(c => c.id === t.customer_id) ? t.customer_id : 0; S.buyerName = !S.customerId && !t.customer_id ? (t.customer || '') : '';
   S.discType = t.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = t.discount_type === 'none' ? 0 : t.discount_value; S.pane = 'cart';
   go('kasir');
 }
 function endFix(silent) {
-  S.fix = null; S.cart = []; S.orderId = 0; S.customerId = 0; S.buyerName = ''; S.discValue = 0; S.discType = 'percent';
+  S.fix = null; S.cart = []; S.orderId = 0; S.orderIds = []; S.customerId = 0; S.buyerName = ''; S.discValue = 0; S.discType = 'percent';
   if ($('#grid')) { $('#dVal').value = ''; $('#dType').value = 'percent'; renderCatalog(); renderCart(); }
   if (!silent) { toast('Koreksi dibatalkan. Transaksi lama tetap berlaku.', ''); }
 }
