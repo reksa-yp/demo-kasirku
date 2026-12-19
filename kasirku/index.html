@@ -199,6 +199,7 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .t tr.sel{ background:var(--brand-soft) !important; }
 .t .cbx{ width:42px; text-align:center; }
 .t td small{ display:block; color:var(--muted); font-size:12px; }
+.t-ord td.o-no b{ white-space:nowrap; } .t-ord .o-name{ display:block; } .t-ord .o-addr{ margin-top:4px; }
 .t tfoot td{ font-weight:700; background:var(--surface-2); }
 .empty{ padding:36px 16px; text-align:center; color:var(--muted); } .empty strong{ display:block; margin-bottom:4px; color:var(--ink); }
 .badge{ display:inline-block; padding:1px 9px; font-size:12px; font-weight:700; border-radius:999px; color:var(--muted); background:var(--surface-2); border:1px solid var(--line); }
@@ -716,6 +717,22 @@ button,a,label,input,select,textarea{ touch-action:manipulation; }
   .t td:empty{ display:none; }
   .t tr.sel{ box-shadow:inset 4px 0 0 var(--brand); }
   .selbar{ padding:8px 12px; gap:8px; }
+  /* ---- kartu pesanan: checkbox di kiri, nama kiri, no. PO + tanggal kanan ---- */
+  .t.t-ord tr{ display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; row-gap:4px; align-items:start; }
+  .t.t-ord.t-ord-sel tr{ grid-template-columns:28px minmax(0,1fr) auto; }
+  .t.t-ord td{ grid-column:1 / -1; }
+  .t.t-ord.t-ord-sel td{ grid-column:2 / -1; }
+  .t.t-ord td.cbx{ position:static; grid-column:1; grid-row:1 / span 2; align-self:start; padding-top:2px; }
+  .t.t-ord td.o-cust{ grid-column:1; grid-row:1; display:block; text-align:left; padding:0; font-size:15px; }
+  .t.t-ord.t-ord-sel td.o-cust{ grid-column:2; }
+  .t.t-ord td.o-cust .o-name{ font-size:16px; }
+  .t.t-ord td.o-cust small{ margin-top:2px; }
+  .t.t-ord td.o-no{ grid-column:2; grid-row:1; display:block; order:0; padding:0; text-align:right; font-size:13px; font-weight:400; white-space:nowrap; }
+  .t.t-ord.t-ord-sel td.o-no{ grid-column:3; }
+  .t.t-ord td.o-no b{ font-weight:600; }
+  .t.t-ord td::before{ max-width:50%; }
+  .t.t-ord td.o-cust::before,.t.t-ord td.o-no::before{ display:none; }
+  .t.t-ord td.td-act{ padding-top:8px; }
 }
 @media (pointer:coarse){ input[type=checkbox]{ width:24px; height:24px; } .t td.cbx input,.t th.cbx input{ width:28px; height:28px; } }
 @media (min-width:901px){ #clearBtn svg{ display:none; } }
@@ -4737,8 +4754,8 @@ function drawPesanan() {
   const selectable = list.filter(o => o.status === 'baru'), allOn = selectable.length > 0 && selectable.every(o => O.sel.includes(o.id));
   const chosen = O.list.filter(o => O.sel.includes(o.id)), chTotal = chosen.reduce((a, o) => a + orderTotal(o), 0), chDp = chosen.reduce((a, o) => a + (o.dp_amount || 0), 0);
   const bar = O.sel.length ? '<div class="sel-bar"><span><b>' + O.sel.length + ' pesanan dipilih</b> · Total ' + rp(chTotal) + (chDp > 0 ? ' · DP ' + rp(chDp) : '') + ' · <b>Sisa ' + rp(Math.max(0, chTotal - chDp)) + '</b></span><span class="actions"><button type="button" class="btn btn-sm" data-act="ordSelClear">Batal pilih</button><button type="button" class="btn btn-sm btn-primary" data-act="orderGroupPay">Bayar sekaligus</button></span></div>' : '';
-  el.innerHTML = bar + (list.length ? '<div class="tscroll"><table class="t"><thead><tr><th>' + (selectable.length ? '<input type="checkbox" data-chg="ordSelAll" aria-label="Pilih semua pesanan baru yang tampil"' + (allOn ? ' checked' : '') + '> ' : '') + 'No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
-    list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr><td>' + (o.status === 'baru' ? '<input type="checkbox" data-chg="ordSel" data-id="' + o.id + '" aria-label="Pilih pesanan ' + esc(o.order_no) + '"' + (O.sel.includes(o.id) ? ' checked' : '') + '> ' : '') + '<b>' + esc(o.order_no) + '</b><br><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td>' + esc(o.customer_name) + '<br><small class="muted">' + esc(o.customer_phone || '') + '</small>' + (o.customer_addr ? '<br><small class="muted">' + esc(o.customer_addr.length > 70 ? o.customer_addr.slice(0, 70) + '…' : o.customer_addr) + '</small>' : '') + '</td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
+  el.innerHTML = bar + (list.length ? '<div class="tscroll"><table class="t t-ord' + (selectable.length ? ' t-ord-sel' : '') + '"><thead><tr>' + (selectable.length ? '<th class="cbx"><input type="checkbox" data-chg="ordSelAll" aria-label="Pilih semua pesanan baru yang tampil"' + (allOn ? ' checked' : '') + '></th>' : '') + '<th>No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
+    list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr' + (O.sel.includes(o.id) ? ' class="sel"' : '') + '>' + (selectable.length ? '<td class="cbx">' + (o.status === 'baru' ? '<input type="checkbox" data-chg="ordSel" data-id="' + o.id + '" aria-label="Pilih pesanan ' + esc(o.order_no) + '"' + (O.sel.includes(o.id) ? ' checked' : '') + '>' : '') + '</td>' : '') + '<td class="o-no" data-label=""><b>' + esc(o.order_no) + '</b><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td class="o-cust" data-label=""><b class="o-name">' + esc(o.customer_name) + '</b>' + (o.customer_phone ? '<small class="muted">' + esc(o.customer_phone) + '</small>' : '') + (o.customer_addr ? '<small class="muted o-addr">' + esc(o.customer_addr.length > 70 ? o.customer_addr.slice(0, 70) + '…' : o.customer_addr) + '</small>' : '') + '</td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
       '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip (teks) ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
     : '<div class="empty"><strong>' + (O.list.length ? 'Tidak ada hasil' : 'Belum ada pesanan') + '</strong>' + (O.list.length ? 'Ubah filter atau kata kunci.' : 'Isi keranjang di Kasir lalu tekan “Simpan sebagai pesanan”.') + '</div>');
 }
