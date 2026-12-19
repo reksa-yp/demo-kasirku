@@ -1,4 +1,4 @@
 {
-  "version": "1.4.25",
-  "notes": "Tulisan tombol F2 dan F9 di layar kasir dihilangkan."
+  "version": "1.4.26",
+  "notes": "Menu Pengeluaran: catat belanja dan kebutuhan lain · Kasir bisa isi nama pembeli yang bukan pelanggan · Kirim struk dan pesanan ke WhatsApp pelanggan · Teks pesan WhatsApp bisa diubah admin · Pilihan aplikasi WhatsApp (biasa atau Business) · Perbaikan Modal Produksi tidak sinkron antar perangkat"
 }

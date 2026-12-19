@@ -5939,12 +5939,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.25';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.4.26';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.4.26', d: '2026-12-19', items: ["Menu Pengeluaran: catat belanja dan kebutuhan lain", "Kasir bisa isi nama pembeli yang bukan pelanggan", "Kirim struk dan pesanan ke WhatsApp pelanggan", "Teks pesan WhatsApp bisa diubah admin", "Pilihan aplikasi WhatsApp (biasa atau Business)", "Perbaikan Modal Produksi tidak sinkron antar perangkat"] },
 ];
 if (!store.get('ksr_seenbuild') && !UPD.last) { store.set('ksr_seenbuild', APP_BUILD); }   // pemasangan baru: tidak perlu popup
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
