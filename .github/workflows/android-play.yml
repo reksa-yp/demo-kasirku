@@ -1,0 +1,100 @@
+# PinaPos — Copyright (c) 2026 ASKER. All rights reserved.
+# Membangun PinaPos versi Google Play (.aab untuk Play Console + .apk untuk uji di HP).
+# TIDAK menerbitkan rilis di GitHub: hasil diunduh dari halaman run ini (bagian "Artifacts"),
+# lalu file .aab diunggah manual ke Play Console.
+name: Build PinaPos Google Play
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'kasirku/**'
+      - 'assets/**'
+      - '.github/workflows/android-play.yml'
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'versionCode (angka, harus lebih besar dari versi yang sudah diunggah ke Play). Kosong = nomor run.'
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  APP_VERSION_BASE: '1.5'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Tentukan versi
+        run: |
+          CODE="${{ github.event.inputs.version_code }}"
+          [ -n "$CODE" ] || CODE="$GITHUB_RUN_NUMBER"
+          echo "PLAY_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VER=$APP_VERSION_BASE.$CODE" >> "$GITHUB_ENV"
+
+      - name: Salin aplikasi web ke dalam app
+        run: |
+          mkdir -p android/app/src/main/assets/www android/app/src/pinaposplay/assets/www
+          cp -r assets android/app/src/main/assets/www/
+          cp -r kasirku android/app/src/pinaposplay/assets/www/
+          f=android/app/src/pinaposplay/assets/www/kasirku/index.html
+          sed -i -E "s/^const APP_UI_VERSION = '[^']*';/const APP_UI_VERSION = '$VER';/; s/^var APP_VERSION = '[^']*';/var APP_VERSION = '$VER';/" "$f"
+          grep -q "APP_UI_VERSION = '$VER'" "$f"
+
+      - name: Siapkan kunci upload
+        env:
+          KS_B64: ${{ secrets.PINAPOS_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.PINAPOS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pinapos.jks"
+            echo "PINAPOS_KEYSTORE_FILE=$RUNNER_TEMP/pinapos.jks" >> "$GITHUB_ENV"
+            echo "Memakai kunci PinaPos (sama dengan APK GitHub)."
+          else
+            echo "::warning::Kunci PinaPos belum tersedia; file memakai kunci debug dan TIDAK bisa diunggah ke Play Console."
+          fi
+
+      - name: Build .aab dan .apk
+        working-directory: android
+        env:
+          PINAPOS_KEY_PASSWORD: ${{ secrets.PINAPOS_KEY_PASSWORD }}
+          APP_VERSION_BASE: ${{ env.APP_VERSION_BASE }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle --no-daemon bundlePinaposplayRelease assemblePinaposplayRelease
+
+      - name: Periksa isi versi Play
+        run: |
+          APK=android/app/build/outputs/apk/pinaposplay/release/app-pinaposplay-release.apk
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump permissions "$APK" | tee perms.txt
+          if grep -q REQUEST_INSTALL_PACKAGES perms.txt; then echo "::error::Izin REQUEST_INSTALL_PACKAGES masih ada"; exit 1; fi
+          grep -q "com.android.vending.BILLING" perms.txt || { echo "::error::Izin BILLING tidak ada"; exit 1; }
+          "$AAPT" dump badging "$APK" | grep -E "package:|targetSdkVersion"
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'" || { echo "::error::targetSdk bukan 36"; exit 1; }
+
+      - name: Beri nama file
+        run: |
+          cp android/app/build/outputs/bundle/pinaposplayRelease/app-pinaposplay-release.aab "PinaPos-Play-$VER.aab"
+          cp android/app/build/outputs/apk/pinaposplay/release/app-pinaposplay-release.apk "PinaPos-Play-$VER.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinaPos-Play-${{ env.VER }}
+          path: |
+            PinaPos-Play-*.aab
+            PinaPos-Play-*.apk
+          retention-days: 30
