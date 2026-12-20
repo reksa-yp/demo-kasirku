@@ -2715,6 +2715,11 @@ const IS_LOCAL = !!window.KASIRKU_LOCAL;
 const BKSRC = window.KASIRKU_LOCAL || window.KASIRKU_DEMO || null;   // sumber ekspor/pulihkan file
 const ANDROID = window.KasirkuAndroid || null;
 const DESKTOP = window.PinaDesktop || null;   // aplikasi desktop Windows
+/* Versi Google Play: tanpa update APK & Saweria (aturan Play); dukungan developer lewat Google Play Billing. */
+const PLAY = !!(ANDROID && typeof ANDROID.isPlay === 'function' && ANDROID.isPlay());
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=id.asker.pinapos';
+const PRIVACY_URL = 'https://reksa-yp.github.io/demo-kasirku/privasi/';
+const syncOn = () => { try { const a = window.KASIRKU_DEMO && window.KASIRKU_DEMO.sync; return !!(a && a.status().connected); } catch (e) { return false; } };
 const DEVNAME = DESKTOP ? 'komputer' : 'HP';
 const API_URL = 'api.php';
 
@@ -3911,6 +3916,14 @@ function showSupportWelcome() {
   const okSaw = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
   const m = openModal({ title: 'Selamat datang di PinaPos 👋', focus: '[data-later]', body: '', foot: ' ' });
   const body = m.$('.modal-body'), foot = m.$('.modal-foot');
+  if (PLAY) {
+    body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
+      '<p class="muted" style="margin:0;line-height:1.6">PinaPos gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut mendukung developer lewat Google Play, berapa pun pilihannya. Sifatnya sukarela dan tidak mengunci fitur apa pun.</p>';
+    foot.innerHTML = '<button type="button" class="btn" data-later>Nanti saja</button><button type="button" class="btn btn-primary" data-play>Dukung Developer</button>';
+    m.$('[data-later]').onclick = () => m.close();
+    m.$('[data-play]').onclick = () => { m.close(); go('support'); };
+    return;
+  }
   const step1 = () => {
     body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
       '<p class="muted" style="margin:0 0 12px;line-height:1.6">PinaPos gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Sifatnya sukarela dan tidak mengunci fitur apa pun.</p>' +
@@ -4869,7 +4882,7 @@ async function rekapBox() {
 }
 async function viewPesanan() {
   const O = S.ord;
-  $('#view').innerHTML = '<div class="page">' + pageHead('Pesanan', 'Pesanan pelanggan yang belum dibayar. Pilih <b>Proses &amp; bayar</b> untuk membukanya di kasir.', (S.user && S.user.role === 'admin' ? '<button type="button" class="btn" data-act="webLink">Link pesan</button> ' : '') + '<button type="button" class="btn" data-act="orderRekap">Rekap &amp; gambar</button> <button type="button" class="btn btn-primary" data-act="nav" data-v="kasir">+ Pesanan baru</button>') +
+  $('#view').innerHTML = '<div class="page">' + pageHead('Pesanan', 'Pesanan pelanggan yang belum dibayar. Pilih <b>Proses &amp; bayar</b> untuk membukanya di kasir.', (S.user && S.user.role === 'admin' && (!PLAY || syncOn()) ? '<button type="button" class="btn" data-act="webLink">Link pesan</button> ' : '') + '<button type="button" class="btn" data-act="orderRekap">Rekap &amp; gambar</button> <button type="button" class="btn btn-primary" data-act="nav" data-v="kasir">+ Pesanan baru</button>') +
     '<div class="card"><div class="toolbar"><select id="of" data-chg="ordFilter" aria-label="Status pesanan">' + [['baru', 'Baru'], ['selesai', 'Selesai'], ['batal', 'Batal'], ['all', 'Semua']].map(o => '<option value="' + o[0] + '"' + (O.f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
     '<input type="search" placeholder="Cari no. pesanan / pelanggan / telepon / alamat…" value="' + esc(O.q) + '" data-inp="ordQ" aria-label="Cari pesanan"><span class="muted" id="ocount"></span></div><div id="oTable"><div class="empty">Memuat…</div></div></div></div>';
   try { O.list = (await api('orderList')).orders; drawPesanan(); } catch (e) { if (e.code !== 'AUTH') { viewError(e, viewPesanan); } }
@@ -6178,7 +6191,7 @@ function viewPengaturan() {
   const s = ST();
   const f = (id, label, val, ph, extra) => '<label class="field"><span>' + label + '</span><input id="' + id + '" type="text" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '" ' + (extra || '') + '></label>';
   $('#view').innerHTML = '<div class="page">' + pageHead('Pengaturan', 'Identitas usaha, warna tema, invoice, dan struk.', '<button type="button" class="btn btn-primary" data-act="setSave">Simpan pengaturan</button>') +
-    '<div class="stack">' + (BKSRC ? backupCardHtml() : '') + installCardHtml() + themeCardHtml() + (IS_DEMO ? syncCardHtml() : '') + (canUpd() ? updCardHtml() : '') +
+    '<div class="stack">' + (BKSRC ? backupCardHtml() : '') + installCardHtml() + themeCardHtml() + (IS_DEMO && (!PLAY || syncOn()) ? syncCardHtml() : '') + (canUpd() ? updCardHtml() : '') +
     '<div class="card"><div class="card-head"><h2>Identitas usaha & logo</h2></div><div class="card-body">' +
       '<div class="field"><span class="field-label">Logo (tampil di invoice, struk, dan menu)</span><div class="logo-box" id="logoBox"></div></div>' +
       f('sName', 'Nama usaha *', s.store_name, '', 'maxlength="100"') +
@@ -6312,12 +6325,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.3';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.4';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.4', d: '2026-12-20', items: ["Persiapan versi Google Play: halaman Kebijakan privasi di menu Hubungi & Support Developer"] },
   { v: '1.5.3', d: '2026-12-20', items: ["Login di aplikasi Android tidak lagi menampilkan akun demo"] },
   { v: '1.5.2', d: '2026-12-20', items: ["Halaman login: logo dan tulisan Selamat datang rata tengah"] },
   { v: '1.5.1', d: '2026-12-20', items: ["Tombol Perbarui database: SQL Supabase sudah ada di aplikasi, tinggal salin, buka SQL Editor, dan Run", "Link pesan langsung menawarkan pembaruan bila database Supabase masih versi lama"] },
@@ -6338,6 +6352,11 @@ function updCardHtml() {
 }
 function drawUpd() {
   const el = $('#updBody'); if (!el) { return; }
+  if (PLAY) {
+    el.innerHTML = '<p class="muted" style="margin:0 0 12px">Pembaruan PinaPos dipasang lewat Google Play. Aktifkan pembaruan otomatis di halaman aplikasi PinaPos di Google Play.</p>' +
+      '<div class="actions"><button type="button" class="btn btn-primary" data-act="playOpen">Buka Google Play</button><button type="button" class="btn" data-act="whatsNew">Yang baru</button></div>';
+    return;
+  }
   const last = UPD.last ? new Date(UPD.last).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'belum pernah';
   el.innerHTML = (S.upd
       ? '<div class="pwd-banner" style="margin:0 0 12px"><span><b>Versi ' + esc(S.upd.version) + ' tersedia.</b> ' + esc(S.upd.notes || '') + '</span><button type="button" class="btn btn-sm" data-act="updNow">' + (S.upd.desktop ? 'Download installer' : S.upd.apk ? 'Download APK' : 'Perbarui sekarang') + '</button></div>'
@@ -6367,6 +6386,7 @@ async function latestDesktop() {
 }
 function openDownloadPage() { const a = document.createElement('a'); a.href = DL_PAGE; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 async function checkUpdate(manual) {
+  if (PLAY) { if (manual) { ACT.playOpen(); } return false; }   // versi Play: pembaruan hanya lewat Google Play
   if (!canUpd()) { if (manual) { toast('Pembaruan hanya tersedia saat aplikasi dibuka lewat alamat web.', 'err'); } return false; }
   if (UPD.checking) { return false; }
   if (navigator.onLine === false) { UPD.err = 'Tidak ada koneksi internet.'; if (manual) { toast(UPD.err, 'err'); } drawUpd(); return false; }
@@ -6416,7 +6436,7 @@ function showWhatsNew(force) {
   const m = openModal({
     title: force === true ? 'Yang baru di PinaPos' : 'PinaPos sudah diperbarui', focus: '[data-wn-ok]',
     body: '<div class="upd-pop wn"><div class="big">✨</div>' + (force === true ? '' : '<p><b>Aplikasi sudah versi ' + esc(APP_BUILD) + '.</b> Ini yang baru:</p>') + '</div>' +
-      list.map(c => '<div class="wn-ver"><b>Versi ' + esc(c.v) + '</b>' + (c.d ? ' <span class="muted">· ' + esc(tglId(c.d)) + '</span>' : '') + '</div><ul class="wn-list">' + (c.items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>').join(''),
+      list.map(c => '<div class="wn-ver"><b>Versi ' + esc(c.v) + '</b>' + (c.d ? ' <span class="muted">· ' + esc(tglId(c.d)) + '</span>' : '') + '</div><ul class="wn-list">' + (c.items || []).filter(x => !(PLAY && /saweria|apk/i.test(x))).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>').join(''),
     foot: '<button type="button" class="btn btn-primary" data-wn-ok>Mengerti</button>'
   });
   m.$('[data-wn-ok]').onclick = () => m.close();
@@ -6696,7 +6716,7 @@ const DL_PAGE = 'https://reksa-yp.github.io/demo-kasirku/download/';
 /* Jumlah unduhan & versi terbaru dari GitHub Releases (butuh internet; jika gagal, baris disembunyikan). */
 function loadAppStats() {
   const set = (id, html) => { const el = document.getElementById(id); if (el) { el.innerHTML = html; } };
-  if (DESKTOP) { ['supLatestRow', 'supCountRow'].forEach(id => { const el = document.getElementById(id); if (el) { el.hidden = true; el.style.display = 'none'; } }); return; }
+  if (DESKTOP || PLAY) { ['supLatestRow', 'supCountRow'].forEach(id => { const el = document.getElementById(id); if (el) { el.hidden = true; el.style.display = 'none'; } }); return; }
   const hideNet = () => { ['supLatestRow', 'supCountRow'].forEach(id => { const el = document.getElementById(id); if (el) { el.hidden = true; } }); set('supNote', 'Sambungkan internet untuk melihat jumlah unduhan dan versi terbaru.'); };
   if (!window.fetch) { hideNet(); return; }
   fetch('https://api.github.com/repos/reksa-yp/demo-kasirku/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })
@@ -6729,9 +6749,10 @@ function viewSupport() {
       '<div class="actions"><a class="btn btn-primary" id="devChat" href="' + esc(devWaUrl()) + '" target="_blank" rel="noopener" style="text-decoration:none">Chat WhatsApp</a><button type="button" class="btn" data-act="devCopy">Salin nomor</button></div>' +
     '</div></div><div class="card"><div class="card-head"><h2>Support Developer</h2></div><div class="card-body">' +
       '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
-      '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaPos bisa dipakai gratis, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Dukungan ini sukarela dan tidak membuka atau mengunci fitur apa pun.</p>' +
+      '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaPos bisa dipakai gratis, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat ' + (PLAY ? 'Google Play' : 'Saweria') + ', berapa pun nominalnya. Dukungan ini sukarela dan tidak membuka atau mengunci fitur apa pun.</p>' +
       '<ul class="muted" style="margin:0 0 18px;padding-left:20px;line-height:1.7"><li>Perbaikan bug dan fitur baru</li><li>Biaya pengembangan & pengujian</li><li>Menjaga PinaPos tetap gratis untuk UMKM</li></ul>' +
-      (ok ? '<a class="btn btn-primary" href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none">' + icon('support', 20) + '<span>Bantu Support Developer via Saweria</span></a>' +
+      (PLAY ? '<div class="actions" id="playDon" style="flex-wrap:wrap"><span class="muted">Memuat pilihan dukungan…</span></div><p class="muted" style="margin:12px 0 0;font-size:13px">Pembayaran diproses oleh Google Play.</p>' :
+       ok ? '<a class="btn btn-primary" href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none">' + icon('support', 20) + '<span>Bantu Support Developer via Saweria</span></a>' +
             '<p class="muted" style="margin:12px 0 0;font-size:13px">Membuka ' + esc(SAWERIA_URL.replace('https://', '')) + ' — pembayaran via QRIS, e-wallet, atau transfer di halaman Saweria.</p>'
           : '<button type="button" class="btn" disabled>Link Saweria belum diatur</button>') +
     '</div></div><div class="card"><div class="card-head"><h2>Tentang aplikasi</h2></div><div class="card-body">' +
@@ -6739,11 +6760,26 @@ function viewSupport() {
 '<div id="supLatestRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi terbaru</span><span id="supLatest">memeriksa…</span></div>' +
 '<div id="supCountRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Diunduh</span><span id="supCount">memeriksa…</span></div>' +
 '<p class="muted" id="supNote" style="margin:10px 0 0;font-size:13px"></p>' +
+'<p style="margin:10px 0 0;font-size:13px"><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700">Kebijakan privasi</a></p>' +
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaPos · Support UMKM · Powered by ASKER</p></div></div>';
   loadAppStats();
+  if (PLAY) { try { ANDROID.donationList(); } catch (e) { window.ksrDonateList([]); } }
 }
+/* Google Play Billing (versi Play): daftar produk "Dukung Developer" & hasil pembelian dari Android */
+window.ksrDonateList = list => {
+  const el = $('#playDon'); if (!el) { return; }
+  if (!Array.isArray(list) || !list.length) { el.innerHTML = '<span class="muted">Pilihan dukungan belum tersedia. Pastikan internet aktif dan akun Google Play sudah masuk.</span>'; return; }
+  el.innerHTML = list.map((d, i) => '<button type="button" class="btn' + (i === 0 ? ' btn-primary' : '') + '" data-act="playDonate" data-id="' + esc(d.id) + '">' + icon('support', 18) + ' <span>' + esc(d.price) + '</span></button>').join('');
+};
+window.ksrDonate = (st, msg) => {
+  if (st === 'ok') { store.set(SUP_DONE_KEY, '1'); toast('Terima kasih atas dukungannya! 🙏', 'ok'); }
+  else if (st === 'pending') { toast('Pembayaran sedang diproses Google Play. Terima kasih!', 'ok'); }
+  else if (st !== 'cancel') { toast(msg || 'Pembayaran tidak berhasil.', 'err'); }
+};
 
 Object.assign(ACT, {
+  playDonate(t) { try { ANDROID.donate(t.dataset.id); } catch (e) { toast('Google Play tidak dapat dibuka.', 'err'); } },
+  playOpen() { try { ANDROID.openExternal(PLAY_URL); } catch (e) { toast('Buka Google Play untuk memperbarui.', ''); } },
   async devCopy() { try { await navigator.clipboard.writeText(DEV_WA); toast('Nomor disalin.', 'ok'); } catch (e) { window.prompt('Salin nomor ini:', DEV_WA); } }
 });
 

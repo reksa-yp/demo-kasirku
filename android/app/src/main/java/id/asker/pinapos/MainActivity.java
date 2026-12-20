@@ -24,6 +24,12 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
@@ -65,6 +71,7 @@ public class MainActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
     private WebView web;
+    private FrameLayout root;
     private WebView printWeb;               // disimpan agar tidak dibersihkan GC saat mencetak
     private ValueCallback<Uri[]> fileCallback;
 
@@ -72,7 +79,26 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#173A2A"));
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        // Android 15+ dengan targetSdk 35+: layar selalu edge-to-edge -> beri jarak status bar, navigasi, & keyboard
+        if (Build.VERSION.SDK_INT >= 35 && getApplicationInfo().targetSdkVersion >= 35) {
+            ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+                Insets b = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+                v.setPadding(b.left, b.top, b.right, b.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            statusIcons(Color.parseColor("#173A2A"));
+        }
+        // Android 13+: tombol kembali lewat OnBackInvokedCallback (wajib untuk targetSdk 36; onBackPressed tetap untuk versi lama)
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
+                if (web.canGoBack()) { web.goBack(); } else { finish(); }
+            });
+        }
+        Store.init(this);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -158,6 +184,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        Store.destroy();
+        super.onDestroy();
+    }
+
+    /** Ikon status bar terang di atas warna gelap, gelap di atas warna terang. */
+    private void statusIcons(int c) {
+        double lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0;
+        WindowInsetsControllerCompat w = new WindowInsetsControllerCompat(getWindow(), root);
+        w.setAppearanceLightStatusBars(lum > 0.6);
+        w.setAppearanceLightNavigationBars(lum > 0.6);
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         web.saveState(outState);
@@ -191,7 +231,12 @@ public class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void apkMsg(String stage, String msg) {
+    /** Jalankan JavaScript di halaman aplikasi (dipakai Store). */
+    void js(final String code) {
+        web.post(() -> web.evaluateJavascript(code, null));
+    }
+
+    void apkMsg(String stage, String msg) {
         final String js = "window.ksrApk && window.ksrApk(" + JSONObject.quote(stage) + "," + JSONObject.quote(msg) + ")";
         web.post(() -> web.evaluateJavascript(js, null));
     }
@@ -347,58 +392,28 @@ public class MainActivity extends Activity {
             }).start();
         }
 
-        /** Unduh APK pembaruan (hanya dari rilis GitHub proyek ini) lalu buka pemasang Android. Hasil lewat window.ksrApk. */
+        /** Unduh APK pembaruan dari rilis GitHub (hanya versi GitHub; versi Google Play diperbarui lewat Play). Hasil lewat window.ksrApk. */
         @JavascriptInterface
         public void installApk(final String url, final String name) {
-            if (url == null || !url.startsWith("https://github.com/reksa-yp/demo-kasirku/releases/download/")) {
-                apkMsg("fail", "Alamat unduhan tidak dikenali.");
-                return;
-            }
-            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                runOnUiThread(() -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
-                    } catch (Exception ignored) { }
-                });
-                apkMsg("perm", "");
-                return;
-            }
-            new Thread(() -> {
-                try {
-                    File dir = new File(getCacheDir(), "apk");
-                    if (!dir.exists()) { dir.mkdirs(); }
-                    File[] old = dir.listFiles();
-                    if (old != null) { for (File f : old) { f.delete(); } }
-                    File out = new File(dir, "update.apk");
-                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setConnectTimeout(20000);
-                    c.setReadTimeout(30000);
-                    c.setInstanceFollowRedirects(true);
-                    if (c.getResponseCode() != 200) {
-                        throw new IllegalStateException("HTTP " + c.getResponseCode());
-                    }
-                    try (InputStream in = c.getInputStream(); FileOutputStream os = new FileOutputStream(out)) {
-                        byte[] buf = new byte[32768];
-                        int n;
-                        while ((n = in.read(buf)) > 0) { os.write(buf, 0, n); }
-                    }
-                    c.disconnect();
-                    final Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
-                    runOnUiThread(() -> {
-                        try {
-                            Intent i = new Intent(Intent.ACTION_VIEW);
-                            i.setDataAndType(uri, "application/vnd.android.package-archive");
-                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(i);
-                        } catch (Exception e) {
-                            apkMsg("fail", "Tidak dapat membuka pemasang: " + e.getMessage());
-                        }
-                    });
-                    apkMsg("ready", "");
-                } catch (Exception e) {
-                    apkMsg("fail", "Gagal mengunduh pembaruan: " + e.getMessage());
-                }
-            }).start();
+            Store.installApk(MainActivity.this, url, name);
+        }
+
+        /** true = versi Google Play (tanpa update APK; dukungan lewat Google Play Billing). */
+        @JavascriptInterface
+        public boolean isPlay() {
+            return BuildConfig.PLAY;
+        }
+
+        /** Daftar pilihan "Dukung Developer" (Google Play Billing). Hasil lewat window.ksrDonateList. */
+        @JavascriptInterface
+        public void donationList() {
+            Store.donationList(MainActivity.this);
+        }
+
+        /** Mulai pembelian "Dukung Developer". Hasil lewat window.ksrDonate(status, pesan). */
+        @JavascriptInterface
+        public void donate(final String productId) {
+            Store.donate(MainActivity.this, productId);
         }
 
         /** Buka setelan Bluetooth Android (untuk pairing printer). */
@@ -589,8 +604,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try {
                     int c = Color.parseColor(hex);
-                    getWindow().setStatusBarColor(c);
+                    getWindow().setStatusBarColor(c);          // Android 14 ke bawah
                     getWindow().setNavigationBarColor(c);
+                    root.setBackgroundColor(c);                // Android 15+ (edge-to-edge): warna di balik status bar
+                    statusIcons(c);
                 } catch (Exception ignored) {
                 }
             });

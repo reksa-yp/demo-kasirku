@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 ASKER. All rights reserved. Powered by ASKER. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="ASKER">
+<title>Kebijakan Privasi PinaPos</title>
+<meta name="description" content="Kebijakan privasi aplikasi kasir PinaPos: data apa yang disimpan, di mana, dan bagaimana menghapusnya.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../assets/pinapos.png">
+<style>
+:root{ --bg:#f6f4ec; --card:#fff; --ink:#1b2a22; --mut:#5a665e; --line:#e1ddd0; --brand:#1f6f43; --bar:#173a2a; --acc:#f2b705; }
+@media (prefers-color-scheme:dark){ :root{ --bg:#0d130f; --card:#151d18; --ink:#e9f1ec; --mut:#9aaba1; --line:#27352d; --brand:#5cc28a; } }
+*{ box-sizing:border-box; }
+body{ margin:0; font:16px/1.65 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+header{ background:var(--bar); color:#fff; padding:36px 18px 30px; }
+header .w, main{ max-width:760px; margin:0 auto; }
+header img{ width:52px; height:52px; vertical-align:middle; margin-right:10px; }
+h1{ font-size:30px; line-height:1.15; margin:14px 0 6px; }
+header p{ margin:0; color:#cfe3d8; }
+main{ padding:22px 18px 48px; }
+.sum{ background:var(--card); border:1px solid var(--line); border-left:6px solid var(--acc); border-radius:0; padding:14px 18px; margin:0 0 22px; }
+.sum ul{ margin:6px 0 0; padding-left:20px; }
+h2{ font-size:20px; margin:28px 0 6px; color:var(--brand); }
+table{ width:100%; border-collapse:collapse; font-size:15px; margin:8px 0; }
+th,td{ text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+th{ font-size:13px; color:var(--mut); font-weight:600; }
+a{ color:var(--brand); font-weight:600; }
+footer{ color:var(--mut); font-size:13px; text-align:center; margin-top:34px; }
+@media(max-width:600px){ table,tbody,tr,td{ display:block; } thead{ display:none; } tr{ padding:8px 0; border-bottom:1px solid var(--line); } td{ border:0; padding:2px 0; } td:first-child{ font-weight:600; } }
+</style>
+</head>
+<body>
+<header><div class="w">
+  <img src="../assets/pinapos.png" alt="">
+  <h1>Kebijakan Privasi PinaPos</h1>
+  <p>Berlaku sejak 20 Desember 2026 · Aplikasi kasir PinaPos (id.asker.pinapos) oleh ASKER</p>
+</div></header>
+<main>
+  <div class="sum"><b>Ringkasnya</b>
+    <ul>
+      <li>Data toko Anda (produk, transaksi, pelanggan, pesanan) <b>disimpan di perangkat Anda</b>. Developer tidak menerima data tersebut.</li>
+      <li>PinaPos <b>tidak memakai iklan</b>, tidak melacak lokasi, dan <b>tidak menjual data</b> kepada siapa pun.</li>
+      <li>Data hanya dikirim ke luar perangkat bila Anda sendiri memintanya: berbagi struk ke WhatsApp, mencetak, menyimpan file, atau menyalakan sinkron antar perangkat.</li>
+    </ul>
+  </div>
+
+  <h2>1. Data yang disimpan aplikasi</h2>
+  <p>PinaPos menyimpan data yang Anda masukkan untuk menjalankan usaha: data produk dan stok, transaksi penjualan, pengeluaran, akun kasir (username dan password yang disimpan dalam bentuk hash), pengaturan toko (nama, alamat, logo), serta data pelanggan yang Anda catat, seperti <b>nama, nomor HP, dan alamat</b>. Semua data ini tersimpan di penyimpanan aplikasi di perangkat Anda.</p>
+
+  <h2>2. Izin perangkat yang dipakai</h2>
+  <table>
+    <thead><tr><th>Izin</th><th>Kegunaan</th></tr></thead>
+    <tbody>
+      <tr><td>Kamera</td><td>Memindai barcode produk. Gambar kamera tidak disimpan dan tidak dikirim ke mana pun.</td></tr>
+      <tr><td>Bluetooth</td><td>Mencetak struk ke printer thermal Bluetooth yang sudah dipasangkan.</td></tr>
+      <tr><td>Internet</td><td>Membuka WhatsApp, pembayaran lewat Google Play, dan sinkron antar perangkat bila diaktifkan. Kasir tetap bisa dipakai tanpa internet.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. Kapan data keluar dari perangkat</h2>
+  <ul>
+    <li><b>Berbagi atau mencetak.</b> Saat Anda mengirim struk, slip pesanan, atau gambar menu ke WhatsApp, menyimpan PDF/gambar, atau mencetak, data tersebut diteruskan ke aplikasi yang Anda pilih. Penggunaannya mengikuti kebijakan aplikasi tujuan.</li>
+    <li><b>Sinkron antar perangkat (opsional).</b> Bila toko Anda diaktifkan untuk sinkron, perubahan data dikirim terenkripsi (HTTPS) ke database Supabase milik toko Anda, agar beberapa perangkat kasir di toko yang sama memakai data yang sama. Fitur pesan lewat link juga memakai database ini: pelanggan yang memesan mengirim nama, nomor HP, alamat, dan menu pesanannya ke database toko tersebut. Salinan pesanan dari link dihapus dari database 30 hari setelah masuk ke aplikasi.</li>
+    <li><b>Dukung Developer.</b> Pembayaran diproses sepenuhnya oleh Google Play. PinaPos tidak pernah menerima nomor kartu, saldo, atau data pembayaran Anda.</li>
+  </ul>
+
+  <h2>4. Pihak ketiga</h2>
+  <p>PinaPos tidak memasang SDK iklan atau analitik. Layanan pihak ketiga yang mungkin terlibat hanyalah Google Play (pemasangan, pembaruan, dan pembayaran), Supabase (bila sinkron diaktifkan), dan aplikasi yang Anda pilih sendiri saat berbagi, misalnya WhatsApp.</p>
+
+  <h2>5. Keamanan</h2>
+  <p>Password kasir disimpan dalam bentuk hash, bukan teks asli. Koneksi sinkron memakai HTTPS, dan database toko dikunci sehingga hanya bisa diakses lewat fungsi aplikasi dengan kode toko. Kode toko tidak pernah dicantumkan di link pesan pelanggan. Kami menyarankan Anda segera mengganti password bawaan dan membuat backup secara berkala.</p>
+
+  <h2>6. Menyimpan dan menghapus data</h2>
+  <ul>
+    <li>Data di perangkat tersimpan sampai Anda menghapusnya: lewat menu <b>Kosongkan data</b> di aplikasi, menghapus data aplikasi di Setelan Android, atau meng-uninstall PinaPos.</li>
+    <li>Untuk menghapus data di database sinkron toko Anda, hubungi developer lewat kontak di bawah. Data akan dihapus paling lambat 30 hari setelah permintaan diterima.</li>
+    <li>Pelanggan toko yang ingin datanya dihapus dapat meminta langsung kepada pemilik toko, yang dapat menghapusnya di menu Pelanggan.</li>
+  </ul>
+
+  <h2>7. Anak-anak</h2>
+  <p>PinaPos adalah aplikasi untuk usaha dan tidak ditujukan untuk anak-anak.</p>
+
+  <h2>8. Perubahan kebijakan</h2>
+  <p>Bila kebijakan ini berubah, versi terbaru dipasang di halaman ini dengan tanggal berlaku yang baru.</p>
+
+  <h2>9. Kontak</h2>
+  <p>ASKER — developer PinaPos<br>WhatsApp: <a href="https://wa.me/6285176968472">0851-7696-8472</a></p>
+
+  <footer>PinaPos · Support UMKM · Powered by ASKER · © 2026 ASKER</footer>
+</main>
+</body>
+</html>
