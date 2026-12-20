@@ -410,6 +410,22 @@ public class MainActivity extends Activity {
             Store.donationList(MainActivity.this);
         }
 
+        /** Harga "Buka Sinkron & Link Pesan" (versi Play). Hasil lewat window.ksrUnlockInfo. */
+        @JavascriptInterface
+        public void unlockInfo() { Store.unlockInfo(MainActivity.this); }
+
+        /** Beli "Buka Sinkron & Link Pesan" sekali per toko (versi Play). Hasil lewat window.ksrUnlock. */
+        @JavascriptInterface
+        public void buyUnlock() { Store.buyUnlock(MainActivity.this); }
+
+        /** Pulihkan pembelian dari akun Google ini (tampilkan pesan). */
+        @JavascriptInterface
+        public void restorePurchases() { Store.restorePurchases(MainActivity.this); }
+
+        /** Cek diam-diam saat aplikasi dibuka. */
+        @JavascriptInterface
+        public void checkUnlock() { Store.checkUnlock(MainActivity.this); }
+
         /** Mulai pembelian "Dukung Developer". Hasil lewat window.ksrDonate(status, pesan). */
         @JavascriptInterface
         public void donate(final String productId) {

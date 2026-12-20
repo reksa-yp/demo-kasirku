@@ -6191,7 +6191,7 @@ function viewPengaturan() {
   const s = ST();
   const f = (id, label, val, ph, extra) => '<label class="field"><span>' + label + '</span><input id="' + id + '" type="text" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '" ' + (extra || '') + '></label>';
   $('#view').innerHTML = '<div class="page">' + pageHead('Pengaturan', 'Identitas usaha, warna tema, invoice, dan struk.', '<button type="button" class="btn btn-primary" data-act="setSave">Simpan pengaturan</button>') +
-    '<div class="stack">' + (BKSRC ? backupCardHtml() : '') + installCardHtml() + themeCardHtml() + (IS_DEMO && (!PLAY || syncOn()) ? syncCardHtml() : '') + (canUpd() ? updCardHtml() : '') +
+    '<div class="stack">' + (BKSRC ? backupCardHtml() : '') + installCardHtml() + themeCardHtml() + (IS_DEMO ? syncCardHtml() : '') + (canUpd() ? updCardHtml() : '') +
     '<div class="card"><div class="card-head"><h2>Identitas usaha & logo</h2></div><div class="card-body">' +
       '<div class="field"><span class="field-label">Logo (tampil di invoice, struk, dan menu)</span><div class="logo-box" id="logoBox"></div></div>' +
       f('sName', 'Nama usaha *', s.store_name, '', 'maxlength="100"') +
@@ -6325,12 +6325,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.4';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.5';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.5', d: '2026-12-20', items: ["Versi Google Play: Sinkron & Link Pesan bisa dibuka sekali per toko lewat Google Play"] },
   { v: '1.5.4', d: '2026-12-20', items: ["Persiapan versi Google Play: halaman Kebijakan privasi di menu Hubungi & Support Developer"] },
   { v: '1.5.3', d: '2026-12-20', items: ["Login di aplikasi Android tidak lagi menampilkan akun demo"] },
   { v: '1.5.2', d: '2026-12-20', items: ["Halaman login: logo dan tulisan Selamat datang rata tengah"] },
@@ -6500,6 +6501,7 @@ function syncCardHtml() {
 function drawSync() {
   const el = $('#syncBody'), api = SY(); if (!el || !api) { return; }
   const s = api.status();
+  if (!s.connected && PLAY && !playSyncOk()) { drawSyncLocked(el, api); return; }
   if (!s.connected) {
     el.innerHTML = '<p class="muted" style="margin:0 0 12px">Mode sekarang: <b>offline saja</b> — data hanya ada di perangkat ini. Hubungkan ke Supabase agar beberapa HP/komputer di satu toko memakai data yang sama (stok, produk, transaksi). Aplikasi tetap jalan tanpa internet; perubahan dikirim otomatis begitu online.</p>' +
       '<label class="field"><span>Kode sambung dari perangkat lain (opsional, mengisi kolom di bawah otomatis)</span><input id="syCode" type="text" placeholder="PNP1.…" autocomplete="off" spellcheck="false"></label>' +
@@ -6526,8 +6528,46 @@ function drawSync() {
   if (!drawSync.db || now - drawSync.db.at > 60000) { drawSync.db = { at: now, p: dbFresh() }; }
   drawSync.db.p.then(ok => { const e = $('#dbState'); if (e) { e.innerHTML = ok ? 'versi terbaru' : ok === false ? '<span style="color:var(--danger)">perlu diperbarui</span>' : 'belum bisa dicek (offline)'; } });
 }
+/* ---------- Versi Google Play: "Buka Sinkron & Link Pesan" sekali bayar per toko ----------
+   HP pemilik membeli sekali (produk Play "sinkron_toko") lalu membuat toko; HP lain cukup gabung dengan kode sambung. */
+const PLAY_SYNC_KEY = 'ksr_play_sync';
+const playSyncOk = () => store.get(PLAY_SYNC_KEY) === '1';
+const PLAY_UNLOCK = { price: '', busy: false };
+function drawSyncLocked(el, api) {
+  el.innerHTML = '<p style="margin:0 0 8px;font-size:16px"><b>🔒 Sinkron &amp; Link Pesan</b></p>' +
+    '<ul class="muted" style="margin:0 0 12px;padding-left:20px;line-height:1.7"><li>Beberapa HP kasir di satu toko memakai data yang sama (stok, produk, transaksi)</li><li>Pelanggan bisa memesan sendiri lewat link, pesanan masuk otomatis</li><li>Data tersimpan di database Supabase milik toko Anda</li></ul>' +
+    '<p class="muted" style="margin:0 0 14px">Bayar <b>sekali per toko</b> lewat Google Play. HP kasir lain di toko yang sama cukup bergabung dengan kode sambung — tanpa bayar lagi.</p>' +
+    '<div class="actions" style="flex-wrap:wrap"><button type="button" class="btn btn-primary" data-act="playUnlock"' + (PLAY_UNLOCK.busy ? ' disabled' : '') + '>Buka fitur' + (PLAY_UNLOCK.price ? ' · ' + esc(PLAY_UNLOCK.price) : '') + '</button><button type="button" class="btn" data-act="playRestore">Pulihkan pembelian</button>' +
+    '<a class="btn" href="' + esc(devWaUrl()) + '" target="_blank" rel="noopener" style="text-decoration:none">Tanya developer</a></div>' +
+    '<div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px"><p style="margin:0 0 8px"><b>Toko Anda sudah aktif di HP lain?</b></p>' +
+    '<label class="field"><span>Kode sambung dari HP toko (menu Pengaturan → Sinkron Supabase → Salin kode sambung)</span><input id="syCode" type="text" placeholder="PNP1.…" autocomplete="off" spellcheck="false"></label>' +
+    '<input id="syUrl" type="hidden"><input id="syKey" type="hidden"><input id="syStore" type="hidden">' +
+    '<div class="form-error" id="syCodeErr" hidden></div><div class="actions"><button type="button" class="btn" data-act="syJoinCode">Gabung toko</button></div></div>' +
+    '<p class="page-note" style="margin:14px 0 0">Pembayaran diproses oleh Google Play. Fitur kasir lainnya tetap gratis dan bisa dipakai offline.</p>';
+  try { ANDROID.unlockInfo(); } catch (e) {}
+}
+window.ksrUnlockInfo = info => { if (info && info.price) { PLAY_UNLOCK.price = String(info.price); if (S.view === 'pengaturan') { drawSync(); } } };
+window.ksrUnlock = (st, msg) => {
+  PLAY_UNLOCK.busy = false;
+  if (st === 'ok' || st === 'owned') {
+    const was = playSyncOk(); store.set(PLAY_SYNC_KEY, '1');
+    if (st === 'ok' || !was) { toast(st === 'ok' ? 'Terima kasih! Sinkron & Link Pesan sudah terbuka.' : 'Pembelian dipulihkan. Sinkron & Link Pesan terbuka.', 'ok'); }
+  } else if (st === 'none') { store.del(PLAY_SYNC_KEY); if (msg) { toast('Belum ada pembelian Sinkron di akun Google ini.', ''); } }
+  else if (st === 'pending') { toast('Pembayaran sedang diproses Google Play. Fitur terbuka setelah pembayaran selesai.', 'ok'); }
+  else if (st !== 'cancel') { toast(msg || 'Pembelian tidak berhasil.', 'err'); }
+  if (S.view === 'pengaturan') { drawSync(); }
+};
+ACT.playUnlock = () => { PLAY_UNLOCK.busy = true; drawSync(); try { ANDROID.buyUnlock(); } catch (e) { window.ksrUnlock('fail', 'Google Play tidak dapat dibuka.'); } };
+ACT.playRestore = () => { try { ANDROID.restorePurchases(); } catch (e) { toast('Google Play tidak dapat dibuka.', 'err'); } };
+ACT.syJoinCode = b => {
+  const api = SY(), c = api && api.parseCode($('#syCode').value), err = $('#syCodeErr');
+  if (!c) { err.textContent = 'Kode sambung tidak valid. Salin ulang dari HP toko (diawali PNP1.).'; err.hidden = false; return; }
+  err.hidden = true; $('#syUrl').value = c.url; $('#syKey').value = c.key; $('#syStore').value = c.store;
+  ACT.syJoin(b);
+};
 async function syConnect(btn, mode) {
   const api = SY(); if (!api) { return; }
+  if (PLAY && mode === 'create' && !playSyncOk()) { toast('Buka fitur Sinkron dulu lewat Google Play.', 'err'); drawSync(); return; }
   const old = btn.textContent; btn.disabled = true; btn.textContent = 'Menyambung…';
   try {
     const r = await api.connect({ url: $('#syUrl').value, key: $('#syKey').value, store: $('#syStore').value, mode, label: (navigator.platform || '') + ' ' + new Date().toISOString().slice(0, 10) });
@@ -6790,6 +6830,9 @@ Object.assign(VIEWS, {
   dashboard: viewDashboard, riwayat: viewRiwayat, produk: viewProduk, pelanggan: viewPelanggan,
   pengguna: viewPengguna, pengaturan: viewPengaturan, modal: viewModal, pengeluaran: viewPengeluaran
 });
+
+/* versi Play: cek pembelian "Sinkron & Link Pesan" di akun Google ini (diam-diam, hasil lewat window.ksrUnlock) */
+if (PLAY) { setTimeout(() => { try { ANDROID.checkUnlock(); } catch (e) {} }, 1500); }
 
 boot();
 
