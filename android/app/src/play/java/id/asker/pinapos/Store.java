@@ -8,6 +8,7 @@ package id.asker.pinapos;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ConsumeParams;
 import com.android.billingclient.api.PendingPurchasesParams;
@@ -30,6 +31,8 @@ final class Store {
 
     /** ID produk sekali beli yang dibuat di Play Console → Monetisasi → Produk dalam aplikasi. */
     private static final String[] PRODUCT_IDS = { "dukung_10000", "dukung_25000", "dukung_50000", "dukung_100000" };
+    /** Produk sekali beli permanen (TIDAK di-consume): membuka Sinkron & Link Pesan untuk satu toko. */
+    static final String SYNC_ID = "sinkron_toko";
 
     private static BillingClient client;
     private static MainActivity act;
@@ -41,7 +44,7 @@ final class Store {
                 .setListener(Store::onPurchases)
                 .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
                 .build();
-        connect(Store::consumeLeftovers);
+        connect(() -> checkPurchases(false));
     }
 
     static void destroy() {
@@ -108,27 +111,119 @@ final class Store {
                     .setProductDetailsParamsList(Collections.singletonList(
                             BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd).build()))
                     .build();
+            buyingSync = false;
             BillingResult r = client.launchBillingFlow(a, p);
             if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) { result("fail", "Google Play menolak: " + r.getDebugMessage()); }
         }));
     }
 
+    private static boolean isSync(Purchase p) { return p.getProducts().contains(SYNC_ID); }
+
     private static void onPurchases(BillingResult r, List<Purchase> purchases) {
         int code = r.getResponseCode();
-        if (code == BillingClient.BillingResponseCode.USER_CANCELED) { result("cancel", ""); return; }
-        if (code != BillingClient.BillingResponseCode.OK || purchases == null) { result("fail", "Pembayaran tidak berhasil (" + r.getDebugMessage() + ")."); return; }
+        boolean sync = buyingSync;
+        buyingSync = false;
+        if (code == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED && sync) { unlock("owned", ""); return; }
+        if (code == BillingClient.BillingResponseCode.USER_CANCELED) { if (sync) { unlock("cancel", ""); } else { result("cancel", ""); } return; }
+        if (code != BillingClient.BillingResponseCode.OK || purchases == null) {
+            String m = "Pembayaran tidak berhasil (" + r.getDebugMessage() + ").";
+            if (sync) { unlock("fail", m); } else { result("fail", m); }
+            return;
+        }
         for (Purchase p : purchases) {
-            if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) { consume(p, true); }
-            else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) { result("pending", ""); }
+            boolean s = isSync(p);
+            if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                if (s) { acknowledge(p); unlock("ok", ""); } else { consume(p, true); }
+            } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                if (s) { unlock("pending", ""); } else { result("pending", ""); }
+            }
         }
     }
 
-    /** Pembelian yang belum di-consume (mis. aplikasi tertutup saat membayar) diselesaikan saat aplikasi dibuka. */
-    private static void consumeLeftovers() {
+    /**
+     * Cek pembelian di akun Google ini: donasi yang belum selesai di-consume, dan status "sinkron_toko".
+     * @param manual true = dari tombol "Pulihkan pembelian" (tampilkan pesan bila tidak ada)
+     */
+    private static void checkPurchases(final boolean manual) {
+        if (client == null) { return; }
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(), (r, list) -> {
-            if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || list == null) { return; }
-            for (Purchase p : list) { if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) { consume(p, false); } }
+            if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || list == null) {
+                if (manual) { unlock("fail", "Tidak dapat memeriksa pembelian (" + r.getDebugMessage() + ")."); }
+                return;
+            }
+            boolean owned = false, pending = false;
+            for (Purchase p : list) {
+                if (isSync(p)) {
+                    if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) { owned = true; acknowledge(p); }
+                    else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) { pending = true; }
+                } else if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                    consume(p, false);
+                }
+            }
+            if (owned) { unlock("owned", ""); }
+            else if (pending) { unlock("pending", ""); }
+            else { unlock("none", manual ? "restore" : ""); }
         });
+    }
+
+    /** Pembelian permanen wajib di-acknowledge (maks. 3 hari) agar tidak dikembalikan otomatis oleh Google. */
+    private static void acknowledge(Purchase p) {
+        if (client == null || p.isAcknowledged()) { return; }
+        client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(), br -> { });
+    }
+
+    private static boolean buyingSync = false;
+
+    /** Harga "Buka Sinkron" untuk ditampilkan. Hasil lewat window.ksrUnlockInfo({price}). */
+    static void unlockInfo(MainActivity a) {
+        syncDetails(pd -> {
+            ProductDetails.OneTimePurchaseOfferDetails o = pd == null ? null : pd.getOneTimePurchaseOfferDetails();
+            if (o == null || act == null) { return; }
+            try { act.js("window.ksrUnlockInfo && window.ksrUnlockInfo(" + new JSONObject().put("price", o.getFormattedPrice()) + ")"); } catch (Exception ignored) { }
+        });
+    }
+
+    static void buyUnlock(final MainActivity a) {
+        syncDetails(pd -> {
+            if (pd == null) { unlock("fail", "Produk belum tersedia di Google Play. Coba lagi nanti."); return; }
+            a.runOnUiThread(() -> {
+                buyingSync = true;
+                BillingFlowParams p = BillingFlowParams.newBuilder()
+                        .setProductDetailsParamsList(Collections.singletonList(
+                                BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd).build()))
+                        .build();
+                BillingResult r = client.launchBillingFlow(a, p);
+                if (r.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { buyingSync = false; checkPurchases(true); }
+                else if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) { buyingSync = false; unlock("fail", "Google Play menolak: " + r.getDebugMessage()); }
+            });
+        });
+    }
+
+    static void restorePurchases(MainActivity a) { connect(() -> checkPurchases(true)); }
+
+    static void checkUnlock(MainActivity a) { connect(() -> checkPurchases(false)); }
+
+    private interface WithDetails { void run(ProductDetails pd); }
+
+    private static void syncDetails(final WithDetails then) {
+        ProductDetails have = DETAILS.get(SYNC_ID);
+        if (have != null) { then.run(have); return; }
+        connect(() -> {
+            List<QueryProductDetailsParams.Product> products = Collections.singletonList(
+                    QueryProductDetailsParams.Product.newBuilder().setProductId(SYNC_ID).setProductType(BillingClient.ProductType.INAPP).build());
+            client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(products).build(), (r, res) -> {
+                ProductDetails pd = null;
+                if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    for (ProductDetails d : res.getProductDetailsList()) { if (SYNC_ID.equals(d.getProductId())) { pd = d; } }
+                }
+                if (pd != null) { DETAILS.put(SYNC_ID, pd); }
+                then.run(pd);
+            });
+        });
+    }
+
+    private static void unlock(String status, String msg) {
+        if (act != null) { act.js("window.ksrUnlock && window.ksrUnlock(" + JSONObject.quote(status) + "," + JSONObject.quote(msg) + ")"); }
     }
 
     private static void consume(Purchase p, final boolean notify) {

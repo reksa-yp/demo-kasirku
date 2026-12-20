@@ -80,6 +80,16 @@ final class Store {
         a.js("window.ksrDonateList && window.ksrDonateList([])");
     }
 
+    static void unlockInfo(MainActivity a) { }
+
+    static void buyUnlock(MainActivity a) {
+        a.js("window.ksrUnlock && window.ksrUnlock('fail','Tidak tersedia di versi ini.')");
+    }
+
+    static void restorePurchases(MainActivity a) { buyUnlock(a); }
+
+    static void checkUnlock(MainActivity a) { }
+
     static void donate(MainActivity a, String productId) {
         a.js("window.ksrDonate && window.ksrDonate('fail','Tidak tersedia di versi ini.')");
     }
