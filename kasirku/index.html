@@ -215,6 +215,8 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .modal-card.wide{ width:min(860px,100%); }
 .tx-void td{ opacity:.6; } .tx-void td.num{ text-decoration:line-through; } .tx-void td.nowrap.num{ text-decoration:none; }
 .e-line{ display:flex; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); } .e-line > div{ flex:1; min-width:0; } .e-line input{ width:56px; text-align:center; padding-left:4px; padding-right:4px; }
+.web-link{ display:flex; gap:8px; } .web-link input{ flex:1; min-width:0; font-size:14px; } .ship-seg{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; } .ship-seg button{ min-height:46px; border-radius:12px; border:1px solid var(--line); background:var(--surface); font-weight:700; } .ship-seg button[aria-pressed=true]{ border-color:var(--brand); color:var(--brand); background:var(--brand-soft); } .ship-chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.o-tags{ display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .o-tags .badge{ flex:none; } .t td .o-tags .badge{ white-space:nowrap; }
 .m-head{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
 .m-list{ max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:6px 0 14px; display:flex; flex-direction:column; gap:10px; }
 [hidden]#mpo{ display:none; }
@@ -779,7 +781,7 @@ var SCHEMA = {
   Customers: [['id','n'],['name','s'],['phone','s'],['email','s'],['address','s'],['created_at','s']],
   Transactions: [['id','n'],['invoice_no','s'],['date','s'],['user_id','n'],['user_name','s'],['customer_id','n'],['customer_name','s'],['customer_addr','s'],['subtotal','n'],['discount_type','s'],['discount_value','n'],['discount_amount','n'],['tax_rate','n'],['tax_amount','n'],['grand_total','n'],['method','s'],['amount_paid','n'],['change','n'],['status','s'],['note','s'],['client_ref','s'],['source','s'],['void_reason','s'],['void_by','s'],['void_at','s'],['replaces','s'],['replaced_by','s']],
   TxItems: [['id','n'],['tx_id','n'],['invoice_no','s'],['date','s'],['user_id','n'],['product_id','n'],['name','s'],['type','s'],['qty','n'],['price','n'],['cost','n'],['subtotal','n']],
-  Orders: [['id','n'],['order_no','s'],['date','s'],['due_date','s'],['user_id','n'],['user_name','s'],['customer_id','n'],['customer_name','s'],['customer_phone','s'],['customer_email','s'],['customer_addr','s'],['note','s'],['items','s'],['subtotal','n'],['discount_type','s'],['discount_value','n'],['status','s'],['tx_id','n'],['invoice_no','s'],['client_ref','s'],['total','n'],['dp_amount','n'],['dp_method','s']],
+  Orders: [['id','n'],['order_no','s'],['date','s'],['due_date','s'],['user_id','n'],['user_name','s'],['customer_id','n'],['customer_name','s'],['customer_phone','s'],['customer_email','s'],['customer_addr','s'],['note','s'],['items','s'],['subtotal','n'],['discount_type','s'],['discount_value','n'],['status','s'],['tx_id','n'],['invoice_no','s'],['client_ref','s'],['total','n'],['dp_amount','n'],['dp_method','s'],['source','s'],['ship','s'],['ship_fee','n'],['ship_set','b']],
   StockLog: [['id','n'],['date','s'],['product_id','n'],['name','s'],['user_name','s'],['type','s'],['change','n'],['before','n'],['after','n'],['note','s']],
   Expenses: [['id','n'],['date','s'],['category','s'],['note','s'],['amount','n'],['user_id','n'],['user_name','s'],['created_at','s']],
   ProdCosts: [['id','n'],['date','s'],['note','s'],['amount','n'],['user_name','s'],['created_at','s']],
@@ -1015,11 +1017,12 @@ function createBackend_(P) {
     var raw = p.items;
     if (!Array.isArray(raw) || !raw.length) { fail('Keranjang masih kosong.'); }
     if (raw.length > 200) { fail('Terlalu banyak item dalam satu transaksi (maksimal 200).'); }
-    var qtyById = {}, order = [], meta = {};
+    var qtyById = {}, order = [], meta = {}, shipPrice = {};
     raw.forEach(function (it) {
       var pid = refId(it && it.product_id, 'Produk');
       var q = int(it && it.qty, 'Jumlah', 1, 999999);
       if (!qtyById[pid]) { qtyById[pid] = 0; order.push(pid); if (off) { meta[pid] = { price: num(it.price, 'Harga', 0, 1e12), name: str(it.name, 150, 'Nama', false) }; } }
+      if (it && it.price !== undefined && it.ship) { shipPrice[pid] = num(it.price, 'Ongkir', 0, 10000000); }
       qtyById[pid] += q;
     });
 
@@ -1082,6 +1085,7 @@ function createBackend_(P) {
       if (!off && pr.track_stock && avail < q) { fail('Stok "' + pr.name + '" tidak cukup (tersisa ' + avail + ', diminta ' + q + ').'); }
       if (was) { pr = Object.assign({}, pr, { name: was.name, cost_price: was.cost }); }
       var price = off ? meta[pid].price : was ? was.price : pr.price;
+      if (pr.sku === SHIP_SKU && shipPrice[pid] !== undefined && !was) { price = shipPrice[pid]; }   // ongkir: nominal per pesanan
       var sub = round2_(price * q);
       subtotal += sub;
       lines.push({ pr: pr, qty: q, price: price, subtotal: sub });
@@ -1440,7 +1444,8 @@ function createBackend_(P) {
       id: o.id, order_no: o.order_no, date: o.date, due_date: o.due_date, user_name: o.user_name, customer_id: o.customer_id,
       customer_name: o.customer_name, customer_phone: o.customer_phone, customer_email: o.customer_email, customer_addr: o.customer_addr,
       note: o.note, items: items, subtotal: o.subtotal, discount_type: o.discount_type, discount_value: o.discount_value,
-      status: o.status, tx_id: o.tx_id, invoice_no: o.invoice_no, total: o.total, dp_amount: o.dp_amount, dp_method: o.dp_method
+      status: o.status, tx_id: o.tx_id, invoice_no: o.invoice_no, total: o.total, dp_amount: o.dp_amount, dp_method: o.dp_method,
+      source: o.source || '', ship: o.ship || '', ship_fee: o.ship_fee || 0, ship_set: !!o.ship_set
     };
   }
   function digits_(v) { return String(v || '').replace(/\D/g, ''); }
@@ -1492,9 +1497,14 @@ function createBackend_(P) {
     raw.forEach(function (it) {
       var pid = refId(it && it.product_id, 'Produk'), q = int(it && it.qty, 'Jumlah', 1, 999999), pr = kept[pid] || products[pid];
       if (!pr) { fail('Ada produk yang sudah dihapus. Muat ulang halaman kasir.'); }
-      if (!byId[pid]) { byId[pid] = { product_id: pid, name: pr.name, unit: pr.unit, price: pr.price, qty: 0 }; ord.push(pid); }
+      if (!byId[pid]) {
+        var nt = str(it && it.note, 80, 'Catatan item', false) || (kept[pid] && kept[pid].note) || '';
+        byId[pid] = { product_id: pid, name: pr.name, unit: pr.unit, price: pr.price, qty: 0 }; if (nt) { byId[pid].note = nt; } ord.push(pid);
+      }
       byId[pid].qty += q;
     });
+    var shipPid = shipProductId_(false), shipFee = 0;
+    ord.forEach(function (pid) { if (pid === shipPid) { shipFee += byId[pid].price * byId[pid].qty; } });
     var lines = ord.map(function (pid) { return byId[pid]; }), subtotal = 0;
     lines.forEach(function (l) { subtotal += round2_(l.price * l.qty); });
     subtotal = round2_(subtotal);
@@ -1523,6 +1533,7 @@ function createBackend_(P) {
       customer_addr: existing ? cust.address : customer.address || cust.address, note: note, items: JSON.stringify(lines), subtotal: subtotal, discount_type: discType, discount_value: discValue,
       total: tot.grand, dp_amount: dpAmount, dp_method: dpMethod
     };
+    if (existing) { fields.ship_fee = round0_(shipFee); if (shipFee > 0) { fields.ship_set = true; } }
     var row;
     if (existing) { row = db.update('Orders', existing.id, fields); }
     else {
@@ -1535,6 +1546,87 @@ function createBackend_(P) {
     }
     return { order: pubOrder(row), customer: pubCustomer(customer) };
   } };
+  /* ----- ongkos kirim: produk jasa khusus (SKU ONGKIR), harganya per pesanan ----- */
+  var SHIP_SKU = 'ONGKIR';
+  function shipProductId_(create) {
+    var hit = db.all('Products').filter(function (x) { return x.sku === SHIP_SKU; })[0];
+    if (hit) { return hit.id; }
+    if (!create) { return 0; }
+    return db.insert('Products', { type: 'jasa', category: 'Jasa', sku: SHIP_SKU, barcode: '', name: 'Ongkos kirim', unit: 'kali', cost_price: 0, price: 0, stock: 0, min_stock: 0, track_stock: false, created_at: fmtDateTime_(P.now()) }).id;
+  }
+  /* Kasir admin & kasir biasa: tentukan ongkir pesanan (fee 0 = tanpa ongkir). */
+  A.orderShip = { roles: ['admin', 'kasir'], write: true, run: function (p) {
+    var id = refId(p.id, 'Pesanan');
+    var o = db.all('Orders').filter(function (x) { return x.id === id; })[0];
+    if (!o) { fail('Pesanan tidak ditemukan.'); }
+    if (o.status !== 'baru') { fail('Ongkir hanya bisa diatur pada pesanan berstatus Baru.'); }
+    var fee = round0_(num(p.fee || 0, 'Ongkir', 0, 10000000));
+    var pid = shipProductId_(fee > 0), lines = [];
+    try { lines = JSON.parse(o.items || '[]'); } catch (e) { lines = []; }
+    lines = lines.filter(function (l) { return !pid || l.product_id !== pid; });
+    if (fee > 0) { lines.push({ product_id: pid, name: 'Ongkos kirim', unit: 'kali', price: fee, qty: 1 }); }
+    var subtotal = 0; lines.forEach(function (l) { subtotal += round2_(l.price * l.qty); }); subtotal = round2_(subtotal);
+    var tot = computeTotals(subtotal, o.discount_type || 'none', Number(o.discount_value) || 0, Number(loadSettings().tax_rate) || 0);
+    if ((o.dp_amount || 0) > tot.grand) { fail('Total baru lebih kecil dari DP yang sudah diterima.'); }
+    return { order: pubOrder(db.update('Orders', id, { items: JSON.stringify(lines), subtotal: subtotal, total: tot.grand, ship_fee: fee, ship_set: true })) };
+  } };
+
+  /* ----- pesan lewat link (butuh sinkron Supabase) ----- */
+  var WEB_KEYS = ['web_on', 'web_items', 'web_due', 'web_close', 'web_info', 'web_fees', 'web_wa', 'web_pub'];
+  function webCfg_() {
+    var kv = db.kv(), c = {}, ids = [];
+    WEB_KEYS.forEach(function (k) { c[k] = kv[k] === undefined ? '' : String(kv[k]); });
+    try { ids = JSON.parse(c.web_items || '[]'); } catch (e) { ids = []; }
+    return { on: c.web_on === '1', items: Array.isArray(ids) ? ids.map(Number).filter(Boolean) : [], due: c.web_due, close: c.web_close, info: c.web_info,
+      fees: c.web_fees ? c.web_fees.split(',').map(Number).filter(function (x) { return x > 0; }) : [5000, 10000, 15000], wa: c.web_wa, pub: c.web_pub, configured: kv.web_items !== undefined };
+  }
+  A.webGet = { roles: ['admin', 'kasir'], run: function () {
+    var ship = shipProductId_(false);
+    return { cfg: webCfg_(), products: db.all('Products').filter(function (x) { return x.id !== ship; }).map(function (x) { return { id: x.id, name: x.name, category: x.category, price: x.price, type: x.type }; }) };
+  } };
+  A.webSave = { roles: ['admin'], write: true, run: function (p) {
+    var ids = Array.isArray(p.items) ? p.items.slice(0, 300).map(function (x) { return refId(x, 'Produk'); }) : [];
+    var due = String(p.due || '').trim(); if (due && !isYmd_(due)) { fail('Tanggal kirim tidak valid.'); }
+    var fees = (Array.isArray(p.fees) ? p.fees : []).slice(0, 6).map(function (x) { return round0_(num(x, 'Ongkir cepat', 1, 10000000)); });
+    var pub = String(p.pub || '').trim(); if (!/^[A-Za-z0-9]{12,32}$/.test(pub)) { fail('Kode link tidak valid.'); }
+    db.kvWrite({ web_on: p.on ? '1' : '0', web_items: JSON.stringify(ids), web_due: due, web_close: str(p.close, 40, 'Batas pesan', false), web_info: str(p.info, 200, 'Catatan toko', false),
+      web_fees: fees.join(','), web_wa: str(p.wa, 20, 'Nomor WhatsApp', false), web_pub: pub }, []);
+    return { cfg: webCfg_() };
+  } };
+  /* data menu publik untuk halaman pesan (tanpa harga modal, stok, atau data rahasia) */
+  function webPublic_() {
+    var c = webCfg_(); if (!c.pub) { return null; }
+    var s = loadSettings(), byId = {}, ship = shipProductId_(false);
+    db.all('Products').forEach(function (x) { byId[x.id] = x; });
+    var items = c.items.map(function (id) { return byId[id]; }).filter(function (x) { return x && x.id !== ship; }).map(function (x) {
+      return { id: x.id, name: x.name, cat: x.category || 'Lainnya', price: x.price, unit: x.unit, out: !!(x.track_stock && x.stock <= 0) };
+    });
+    var logo = s.store_logo && s.store_logo.length < 120000 ? s.store_logo : '';
+    return { pub: c.pub, open: c.on, data: { v: 1, brand: (s.theme && s.theme.brand) || '', name: s.store_name, phone: c.wa || s.store_phone, address: s.store_address, logo: logo, due: c.due, close: c.close, info: c.info, items: items } };
+  }
+  /* pesanan dari halaman pesan -> menu Pesanan. Harga selalu dari data toko, bukan dari pelanggan. */
+  function webImport_(rows) {
+    var c = webCfg_(), allowed = {}, out = { ok: [], bad: [] };
+    c.items.forEach(function (id) { allowed[id] = 1; });
+    var sys = { id: 0, full_name: 'Pesan lewat link', role: 'admin' };
+    (rows || []).forEach(function (r) {
+      try {
+        var d = r.data || {}, mode = d.mode === 'ambil' ? 'ambil' : 'antar';
+        var ref = 'web-' + String(r.ref || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 56);
+        if (ref.length < 12) { throw new Error('ref'); }
+        if (db.all('Orders').some(function (x) { return x.client_ref === ref; })) { out.ok.push(r.id); return; }
+        var items = (Array.isArray(d.items) ? d.items : []).slice(0, 50).filter(function (i) { return i && allowed[Number(i.id)]; })
+          .map(function (i) { return { product_id: Number(i.id), qty: Math.max(1, Math.min(999, Math.floor(Number(i.qty) || 1))), note: String(i.note || '').slice(0, 80) }; });
+        if (!items.length) { out.bad.push(r.id); return; }
+        var res = A.orderSave.run({ ref: ref, customer_name: String(d.name || '').trim().slice(0, 100) || 'Pelanggan', customer_phone: String(d.phone || '').replace(/[^\d+]/g, '').slice(0, 20),
+          customer_addr: mode === 'antar' ? String(d.addr || '').slice(0, 250) : '', note: String(d.note || '').slice(0, 200), due_date: isYmd_(c.due) ? c.due : '', items: items }, sys);
+        if (res.order) { db.update('Orders', res.order.id, { source: 'link', ship: mode, ship_set: mode === 'ambil', user_id: 0, user_name: 'Pesan lewat link' }); }
+        out.ok.push(r.id);
+      } catch (e) { out.bad.push(r.id); }
+    });
+    return out;
+  }
+
   A.orderCancel = { roles: ['admin', 'kasir'], write: true, run: function (p) {
     var id = refId(p.id, 'Pesanan');
     var o = db.all('Orders').filter(function (x) { return x.id === id; })[0];
@@ -1828,6 +1920,7 @@ function createBackend_(P) {
 
   return {
     handle: handle, seedBase: seedBase,
+    web: { publicData: function () { return webPublic_(); }, importOrders: function (rows) { return webImport_(rows); } },
     util: { computeTotals: computeTotals, invoiceNo: invoiceNo, hashPw: hashPw, newSalt: newSalt, fmtDate: fmtDate_, fmtDateTime: fmtDateTime_, addDays: addDays_, loadSettings: loadSettings, wib: wib_ }
   };
 }
@@ -1985,8 +2078,8 @@ function createSync_(ctx) {
     var off = false; try { off = !!(typeof window !== 'undefined' && window.KASIRKU_DEMO && window.KASIRKU_DEMO.offline); } catch (e) { off = false; }
     return !off && (typeof navigator === 'undefined' || navigator.onLine !== false);
   }
-  function notify(changed) {
-    try { if (typeof window !== 'undefined' && window.dispatchEvent && typeof CustomEvent === 'function') { window.dispatchEvent(new CustomEvent('pinapos-sync', { detail: { changed: !!changed } })); } } catch (e) {}
+  function notify(changed, webNew) {
+    try { if (typeof window !== 'undefined' && window.dispatchEvent && typeof CustomEvent === 'function') { window.dispatchEvent(new CustomEvent('pinapos-sync', { detail: { changed: !!changed, webNew: webNew || 0 } })); } } catch (e) {}
   }
   /* ID baris baru: unik antar perangkat (waktu + acak), naik terus di perangkat yang sama */
   function newId() {
@@ -2121,6 +2214,32 @@ function createSync_(ctx) {
     return step();
   }
 
+  /* ---------- pesan lewat link: terbitkan menu bila berubah, lalu ambil pesanan baru ---------- */
+  function webStep(cfg) {
+    var web = ctx.web && ctx.web(), m = meta();
+    if (!web) { return Promise.resolve(0); }
+    var pubd = web.publicData();
+    if (!pubd) { return Promise.resolve(0); }
+    var body = JSON.stringify(pubd), first = Promise.resolve();
+    if (m.webHash !== body) {
+      first = call(cfg, 'pinapos_shop_publish', { p_store: cfg.store, p_device: m.dev, p_pub: pubd.pub, p_open: pubd.open, p_data: pubd.data }).then(function () { m.webHash = body; m.webErr = ''; ctx.save(); });
+    }
+    return first.then(function () {
+      return call(cfg, 'pinapos_order_claim', { p_store: cfg.store, p_device: m.dev, p_limit: 50 });
+    }).then(function (rows) {
+      rows = rows || [];
+      if (!rows.length) { return 0; }
+      var res = web.importOrders(rows);
+      ctx.flush();
+      var done = res.ok.concat(res.bad);
+      return call(cfg, 'pinapos_order_ack', { p_store: cfg.store, p_device: m.dev, p_ids: done }).then(function () { return res.ok.length; }, function () { return res.ok.length; });
+    }).catch(function (e) {
+      var msg = String((e && e.message) || e);
+      m.webErr = /Could not find|belum ada di Supabase/i.test(msg) ? 'Fungsi pesan lewat link belum ada di Supabase. Jalankan ulang supabase/pinapos_sync.sql.' : msg;
+      ctx.save(); return 0;
+    });
+  }
+
   /* ---------- satu putaran sinkron: tarik, lalu kirim ---------- */
   function run(force) {
     var s = ctx.state(), m = s && s.sync;
@@ -2129,10 +2248,12 @@ function createSync_(ctx) {
     if (!online_()) { return Promise.resolve(false); }
     running = true; notify(false);
     var cfg = m.cfg, changed = 0, ok = false;
+    var webNew = 0;
     return pull(cfg).then(function (n) { changed = n; return rescan(cfg); }).then(function (n) { changed += n; return push(cfg); }).then(function () {
       m.err = ''; m.last = stamp(); ok = true;
+      return webStep(cfg).then(function (n) { webNew = n; changed += n; });
     }).catch(function (e) { m.err = (e && e.message) || 'Gagal sinkron.'; }).then(function () {
-      running = false; ctx.save(); notify(changed > 0); return ok;
+      running = false; ctx.save(); notify(changed > 0, webNew); return ok;
     });
   }
 
@@ -2184,7 +2305,7 @@ function createSync_(ctx) {
         Object.keys(SCHEMA).forEach(function (t) { if (t !== 'Settings') { s.tables[t] = []; } });
         s.kv = {};
       }
-      m.cfg = cfg; m.tag = tag; m.seq = 0; m.out = []; m.err = ''; m.paused = false; m.last = '';
+      m.cfg = cfg; m.tag = tag; m.seq = 0; m.out = []; m.err = ''; m.paused = false; m.last = ''; m.webHash = ''; m.webErr = '';
       ctx.save();
       running = false;
       return run(true);
@@ -2196,7 +2317,7 @@ function createSync_(ctx) {
   }
   function disconnect() {
     var m = meta();
-    m.cfg = null; m.tag = ''; m.out = []; m.seq = 0; m.err = ''; m.paused = false; m.last = '';
+    m.cfg = null; m.tag = ''; m.out = []; m.seq = 0; m.err = ''; m.paused = false; m.last = ''; m.webHash = ''; m.webErr = '';
     if (debounce) { clearTimeout(debounce); debounce = null; }
     ctx.flush(); notify(false);
   }
@@ -2204,7 +2325,7 @@ function createSync_(ctx) {
   function status() {
     var s = ctx.state(), m = s && s.sync;
     if (!m || !m.cfg) { return { connected: false }; }
-    return { connected: true, paused: !!m.paused, host: m.cfg.url.replace(/^https?:\/\//, ''), store: m.cfg.store, tag: m.tag, pending: m.out.length, last: m.last, err: m.err, running: running, online: online_() };
+    return { connected: true, paused: !!m.paused, host: m.cfg.url.replace(/^https?:\/\//, ''), store: m.cfg.store, tag: m.tag, pending: m.out.length, last: m.last, err: m.err, running: running, online: online_(), webErr: m.webErr || '', webLive: !!m.webHash };
   }
   function tag() { var s = ctx.state(); return (s && s.sync && s.sync.cfg) ? (s.sync.tag || '') : ''; }
 
@@ -2213,7 +2334,10 @@ function createSync_(ctx) {
     if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { run(); } }); }
     setInterval(function () { run(); }, 30000);
   }
-  return { hook: hook, tag: tag, run: run, api: { status: status, connect: connect, disconnect: disconnect, run: run, setPaused: setPaused, code: code, parseCode: parseCode } };
+  /* alamat publik untuk halaman pesan: URL + anon key (memang publik) + kode link; kode toko TIDAK ikut */
+  function shopCfg() { var m = meta(); return m.cfg ? { url: m.cfg.url, key: m.cfg.key } : null; }
+  function resetWeb() { var m = meta(); m.webHash = ''; m.webErr = ''; ctx.save(); }
+  return { hook: hook, tag: tag, run: run, api: { status: status, connect: connect, disconnect: disconnect, run: run, setPaused: setPaused, code: code, parseCode: parseCode, shopCfg: shopCfg, resetWeb: resetWeb, rand: rand_ } };
 }
 
 /* storage: { get():string|null, set(str), clear() } */
@@ -2226,7 +2350,7 @@ function createDemoBackend(storage, logoDataUrl) {
     var t = {}; Object.keys(SCHEMA).forEach(function (k) { if (k !== 'Settings') { t[k] = []; } });
     return { v: 1, secret: sha256Hex_('demo' + Math.random() + Date.now()), tables: t, kv: {} };
   }
-  var sync = createSync_({ state: function () { return state; }, save: save, flush: flush });
+  var sync = createSync_({ state: function () { return state; }, save: save, flush: flush, web: function () { return backend && backend.web; } });
   var cache = {};
   var platform = {
     db: null,
@@ -4032,7 +4156,7 @@ function renderCatalog() {
   if (!cats.includes(S.cat)) { S.cat = 'all'; }
   bar.innerHTML = cats.map(c => '<button type="button" class="chip" aria-pressed="' + (S.cat === c) + '" data-act="cat" data-cat="' + esc(c) + '">' + (c === 'all' ? '' : '<span class="dot" style="--h:' + hueOf(c === '__none' ? '' : c) + '"></span>') + (c === 'all' ? 'Semua' : c === '__none' ? 'Lainnya' : esc(c)) + '</button>').join('');
   const q = S.q.trim().toLowerCase();
-  const list = S.products.filter(p => (S.cat === 'all' || (S.cat === '__none' ? !p.category : p.category === S.cat)) &&
+  const list = S.products.filter(p => p.sku !== 'ONGKIR' && (S.cat === 'all' || (S.cat === '__none' ? !p.category : p.category === S.cat)) &&
     (!q || (p.name + ' ' + p.sku + ' ' + p.barcode).toLowerCase().includes(q)));
   grid.innerHTML = list.length ? list.map(p => {
     const out = p.track_stock && stockFor(p) <= 0, low = p.track_stock && !out && p.stock <= p.min_stock;
@@ -4337,7 +4461,7 @@ function openPay() {
     if (btn.disabled) { return; } btn.disabled = true; btn.textContent = 'Memproses…';
     const body = {
       ref: m.ref || (m.ref = newRef('tx')),
-      items: S.cart.map(l => ({ product_id: l.product_id, qty: l.qty })), customer_id: S.customerId || 0, buyer_name: S.customerId ? '' : S.buyerName || '', order_id: S.orderId || 0, order_ids: S.orderIds.length ? S.orderIds.slice() : undefined,
+      items: S.cart.map(l => (l.ship ? { product_id: l.product_id, qty: l.qty, price: l.price, ship: 1 } : { product_id: l.product_id, qty: l.qty })), customer_id: S.customerId || 0, buyer_name: S.customerId ? '' : S.buyerName || '', order_id: S.orderId || 0, order_ids: S.orderIds.length ? S.orderIds.slice() : undefined,
       discount_type: S.discValue > 0 ? S.discType : 'none', discount_value: S.discValue, payment_method: method, amount_paid: amount, note: m.$('#note').value
     };
     if (fix) { body.replaces = fix.id; body.reason = m.$('#why').value.trim(); }
@@ -4739,7 +4863,7 @@ async function rekapBox() {
 }
 async function viewPesanan() {
   const O = S.ord;
-  $('#view').innerHTML = '<div class="page">' + pageHead('Pesanan', 'Pesanan pelanggan yang belum dibayar. Pilih <b>Proses &amp; bayar</b> untuk membukanya di kasir.', '<button type="button" class="btn" data-act="orderRekap">Rekap &amp; gambar</button> <button type="button" class="btn btn-primary" data-act="nav" data-v="kasir">+ Pesanan baru</button>') +
+  $('#view').innerHTML = '<div class="page">' + pageHead('Pesanan', 'Pesanan pelanggan yang belum dibayar. Pilih <b>Proses &amp; bayar</b> untuk membukanya di kasir.', (S.user && S.user.role === 'admin' ? '<button type="button" class="btn" data-act="webLink">Link pesan</button> ' : '') + '<button type="button" class="btn" data-act="orderRekap">Rekap &amp; gambar</button> <button type="button" class="btn btn-primary" data-act="nav" data-v="kasir">+ Pesanan baru</button>') +
     '<div class="card"><div class="toolbar"><select id="of" data-chg="ordFilter" aria-label="Status pesanan">' + [['baru', 'Baru'], ['selesai', 'Selesai'], ['batal', 'Batal'], ['all', 'Semua']].map(o => '<option value="' + o[0] + '"' + (O.f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
     '<input type="search" placeholder="Cari no. pesanan / pelanggan / telepon / alamat…" value="' + esc(O.q) + '" data-inp="ordQ" aria-label="Cari pesanan"><span class="muted" id="ocount"></span></div><div id="oTable"><div class="empty">Memuat…</div></div></div></div>';
   try { O.list = (await api('orderList')).orders; drawPesanan(); } catch (e) { if (e.code !== 'AUTH') { viewError(e, viewPesanan); } }
@@ -4755,8 +4879,8 @@ function drawPesanan() {
   const chosen = O.list.filter(o => O.sel.includes(o.id)), chTotal = chosen.reduce((a, o) => a + orderTotal(o), 0), chDp = chosen.reduce((a, o) => a + (o.dp_amount || 0), 0);
   const bar = O.sel.length ? '<div class="sel-bar"><span><b>' + O.sel.length + ' pesanan dipilih</b> · Total ' + rp(chTotal) + (chDp > 0 ? ' · DP ' + rp(chDp) : '') + ' · <b>Sisa ' + rp(Math.max(0, chTotal - chDp)) + '</b></span><span class="actions"><button type="button" class="btn btn-sm" data-act="ordSelClear">Batal pilih</button><button type="button" class="btn btn-sm btn-primary" data-act="orderGroupPay">Bayar sekaligus</button></span></div>' : '';
   el.innerHTML = bar + (list.length ? '<div class="tscroll"><table class="t t-ord' + (selectable.length ? ' t-ord-sel' : '') + '"><thead><tr>' + (selectable.length ? '<th class="cbx"><input type="checkbox" data-chg="ordSelAll" aria-label="Pilih semua pesanan baru yang tampil"' + (allOn ? ' checked' : '') + '></th>' : '') + '<th>No. pesanan</th><th>Pelanggan</th><th class="hide-sm">Diambil/dikirim</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>' +
-    list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr' + (O.sel.includes(o.id) ? ' class="sel"' : '') + '>' + (selectable.length ? '<td class="cbx">' + (o.status === 'baru' ? '<input type="checkbox" data-chg="ordSel" data-id="' + o.id + '" aria-label="Pilih pesanan ' + esc(o.order_no) + '"' + (O.sel.includes(o.id) ? ' checked' : '') + '>' : '') + '</td>' : '') + '<td class="o-no" data-label=""><b>' + esc(o.order_no) + '</b><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td class="o-cust" data-label=""><b class="o-name">' + esc(o.customer_name) + '</b>' + (o.customer_phone ? '<small class="muted">' + esc(o.customer_phone) + '</small>' : '') + (o.customer_addr ? '<small class="muted o-addr">' + esc(o.customer_addr.length > 70 ? o.customer_addr.slice(0, 70) + '…' : o.customer_addr) + '</small>' : '') + '</td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + rp(orderTotal(o)) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
-      '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip (teks) ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+    list.map(o => { const st = ORD_ST[o.status] || [o.status, '']; return '<tr' + (O.sel.includes(o.id) ? ' class="sel"' : '') + '>' + (selectable.length ? '<td class="cbx">' + (o.status === 'baru' ? '<input type="checkbox" data-chg="ordSel" data-id="' + o.id + '" aria-label="Pilih pesanan ' + esc(o.order_no) + '"' + (O.sel.includes(o.id) ? ' checked' : '') + '>' : '') + '</td>' : '') + '<td class="o-no" data-label=""><b>' + esc(o.order_no) + '</b><small class="muted">' + esc(o.date.slice(0, 16)) + '</small></td><td class="o-cust" data-label=""><b class="o-name">' + esc(o.customer_name) + '</b>' + (o.customer_phone ? '<small class="muted">' + esc(o.customer_phone) + '</small>' : '') + (o.customer_addr ? '<small class="muted o-addr">' + esc(o.customer_addr.length > 70 ? o.customer_addr.slice(0, 70) + '…' : o.customer_addr) + '</small>' : '') + ordTags(o) + '</td><td class="hide-sm">' + esc(o.due_date || '—') + '</td><td>' + (needShip(o) ? '<span>' + rp(orderTotal(o)) + ' <small class="muted" style="display:inline">+ ongkir</small></span>' : rp(orderTotal(o))) + (o.dp_amount > 0 && o.status === 'baru' ? '<br><small class="muted">DP ' + rp(o.dp_amount) + '</small>' : '') + '</td><td><span class="badge ' + st[1] + '">' + st[0] + '</span></td>' +
+      '<td class="actions"><button type="button" class="btn btn-sm" data-act="orderView" data-id="' + o.id + '">Detail</button>' + (waNumber(o.customer_phone) ? '<button type="button" class="btn btn-sm" data-act="orderWa" data-id="' + o.id + '" title="Kirim slip (teks) ke WhatsApp ' + esc(o.customer_name) + '">WhatsApp</button>' : '') + (o.status === 'baru' ? '<button type="button" class="btn btn-sm" data-act="orderShipBtn" data-id="' + o.id + '">Ongkir</button><button type="button" class="btn btn-sm" data-act="orderEdit" data-id="' + o.id + '">Ubah</button><button type="button" class="btn btn-sm btn-primary" data-act="orderProc" data-id="' + o.id + '">Proses &amp; bayar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
     : '<div class="empty"><strong>' + (O.list.length ? 'Tidak ada hasil' : 'Belum ada pesanan') + '</strong>' + (O.list.length ? 'Ubah filter atau kata kunci.' : 'Isi keranjang di Kasir lalu tekan “Simpan sebagai pesanan”.') + '</div>');
 }
 /** Pesanan yang sedang dibayar bersama di kasir. */
@@ -4765,11 +4889,13 @@ const groupOrders = () => S.ord.list.filter(o => S.orderIds.includes(o.id));
 async function loadOrdersToCart(orders) {
   if (orders.length === 1) { return loadOrderToCart(orders[0]); }
   if (S.cart.length && !(await confirmBox({ title: 'Ganti isi keranjang?', message: 'Keranjang saat ini akan diganti dengan gabungan ' + orders.length + ' pesanan.', ok: 'Lanjutkan' }))) { return; }
+  await freshProducts(orders.flatMap(o => o.items));
   const byP = new Map(), missing = [];
   orders.forEach(o => o.items.forEach(i => {
     const p = S.products.find(x => x.id === i.product_id);
     if (!p) { missing.push(i.name); return; }
-    const cur = byP.get(p.id);
+    const cur = byP.get(p.id), ship = p.sku === 'ONGKIR';
+    if (ship) { if (cur) { cur.price += i.price * i.qty; } else { byP.set(p.id, { product_id: p.id, name: p.name, price: i.price * i.qty, qty: 1, unit: p.unit, tracked: false, max: 1, ship: true }); } return; }   // ongkir beberapa pesanan dijumlah
     if (cur) { cur.qty += i.qty; } else { byP.set(p.id, { product_id: p.id, name: p.name, price: p.price, qty: i.qty, unit: p.unit, tracked: p.track_stock, max: p.track_stock ? p.stock : 999999 }); }
   }));
   if (!byP.size) { toast('Produk pesanan-pesanan ini sudah tidak ada.', 'err'); return; }
@@ -4808,27 +4934,34 @@ Object.assign(ACT, {
     const st = ORD_ST[o.status] || [o.status, ''];
     const m = openModal({
       title: 'Pesanan ' + o.order_no, size: 'wide',
-      body: '<p><span class="badge ' + st[1] + '">' + st[0] + '</span> <span class="muted">' + esc(o.date) + ' · oleh ' + esc(o.user_name) + '</span></p>' +
+      body: '<p><span class="badge ' + st[1] + '">' + st[0] + '</span> <span class="muted">' + esc(o.date) + ' · oleh ' + esc(o.user_name) + '</span>' + ordTags(o) + '</p>' +
         '<p style="margin:6px 0"><b>' + esc(o.customer_name) + '</b><br>' + esc([o.customer_phone, o.customer_email].filter(Boolean).join(' · ') || '') + (o.customer_addr ? '<br>' + esc(o.customer_addr) : '') + '</p>' +
         (o.due_date ? '<p>Diambil / dikirim: <b>' + esc(o.due_date) + '</b></p>' : '') + (o.note ? '<p>Catatan: ' + esc(o.note) + '</p>' : '') +
-        '<div class="tscroll"><table class="t"><thead><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr></thead><tbody>' + o.items.map(i => '<tr><td>' + esc(i.name) + '</td><td>' + int(i.qty) + ' ' + esc(i.unit || '') + '</td><td>' + rp(i.price) + '</td><td>' + rp(i.price * i.qty) + '</td></tr>').join('') + '</tbody></table></div>' +
+        '<div class="tscroll"><table class="t"><thead><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr></thead><tbody>' + o.items.map(i => '<tr><td>' + esc(i.name) + (i.note ? '<small class="muted">Catatan: ' + esc(i.note) + '</small>' : '') + '</td><td>' + int(i.qty) + ' ' + esc(i.unit || '') + '</td><td>' + rp(i.price) + '</td><td>' + rp(i.price * i.qty) + '</td></tr>').join('') + '</tbody></table></div>' +
         '<p style="text-align:right;margin:10px 0 0"><b>Total ' + rp(orderTotal(o)) + '</b>' + (o.dp_amount > 0 ? '<br>DP ' + esc(PAY[o.dp_method] || '') + ': ' + rp(o.dp_amount) + '<br><b>Sisa ' + rp(Math.max(0, orderTotal(o) - o.dp_amount)) + '</b>' : '') + (o.invoice_no ? '<br><small class="muted">Dibayar: ' + esc(o.invoice_no) + '</small>' : '') + '</p>',
-      foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn" id="oPrint">Cetak slip</button>' + STRUK_BTN + (o.status === 'baru' ? '<button type="button" class="btn btn-danger" id="oCancel">Batalkan</button><button type="button" class="btn" id="oEdit">Ubah</button><button type="button" class="btn btn-primary" id="oGo">Proses &amp; bayar</button>' : '')
+      foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn" id="oPrint">Cetak slip</button>' + STRUK_BTN + (o.status === 'baru' ? '<button type="button" class="btn btn-danger" id="oCancel">Batalkan</button><button type="button" class="btn" id="oEdit">Ubah</button><button type="button" class="btn" id="oShip">Ongkir</button><button type="button" class="btn btn-primary" id="oGo">Proses &amp; bayar</button>' : '')
     });
     m.$('[data-close2]').onclick = () => m.close();
     m.$('#oPrint').onclick = () => printOrderSlip(o);
     bindStruk(m, () => orderSlipHtml(o, 80), o.order_no, o);
     if (o.status === 'baru') {
       m.$('#oEdit').onclick = () => { m.close(); editOrder(o); };
-      m.$('#oGo').onclick = () => { m.close(); loadOrderToCart(o); };
+      m.$('#oGo').onclick = () => { m.close(); procOrder(o); };
+      m.$('#oShip').onclick = () => { m.close(); shipBox(o); };
       m.$('#oCancel').onclick = async () => { if (await confirmBox({ title: 'Batalkan pesanan?', message: 'Pesanan ' + o.order_no + ' ditandai batal.', ok: 'Batalkan', danger: true })) { m.close(); cancelOrder(o); } };
     }
   },
   orderRekap() { rekapBox(); },
   orderEdit(t) { const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (o) { editOrder(o); } },
   ordSelClear() { S.ord.sel = []; drawPesanan(); },
-  orderGroupPay() { const O = S.ord; loadOrdersToCart(O.list.filter(o => O.sel.includes(o.id) && o.status === 'baru')); },
-  orderProc(t) { const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (o) { loadOrderToCart(o); } }
+  orderGroupPay() {
+    const O = S.ord, list = O.list.filter(o => O.sel.includes(o.id) && o.status === 'baru'), wait = list.filter(needShip);
+    if (wait.length) { toast('Atur ongkir dulu untuk: ' + wait.map(o => o.order_no).join(', '), 'err'); return; }
+    loadOrdersToCart(list);
+  },
+  orderProc(t) { const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (o) { procOrder(o); } },
+  orderShipBtn(t) { const o = S.ord.list.find(x => x.id === Number(t.dataset.id)); if (o) { shipBox(o); } },
+  webLink() { webBox(); }
 });
 /** Ubah pesanan berstatus Baru langsung dari daftar pesanan. */
 async function editOrder(o) {
@@ -4841,7 +4974,7 @@ async function editOrder(o) {
       '<div class="grid2">' + field('Telepon', 'ep', o.customer_phone, 'type="text" maxlength="30" inputmode="tel"') + field('Email', 'ee', o.customer_email, 'type="email" maxlength="100"') + '</div>' +
       field('Alamat', 'ea', o.customer_addr, 'type="text" maxlength="250"') +
       '<div class="grid2">' + field('Tanggal diambil / dikirim', 'ed', o.due_date, 'type="date"') + field('Catatan pesanan', 'ec', o.note, 'type="text" maxlength="200"') + '</div>' +
-      '<span class="field-label">Item pesanan</span><div id="eItems"></div><label class="field" style="margin-top:10px"><span>Tambah item</span><select id="eAdd"><option value="">Pilih produk…</option>' + S.products.map(p => '<option value="' + p.id + '">' + esc(p.name) + ' · ' + rp(p.price) + '</option>').join('') + '</select></label>' +
+      '<span class="field-label">Item pesanan</span><div id="eItems"></div><label class="field" style="margin-top:10px"><span>Tambah item</span><select id="eAdd"><option value="">Pilih produk…</option>' + S.products.filter(p => p.sku !== 'ONGKIR').map(p => '<option value="' + p.id + '">' + esc(p.name) + ' · ' + rp(p.price) + '</option>').join('') + '</select></label>' +
       '<div class="pay-total"><span>Total baru</span><strong id="eTotal"></strong></div>' +
       '<div class="grid2"><label class="field"><span>Uang muka / DP</span><input id="edp" class="money-input" type="text" inputmode="numeric" autocomplete="off" value="' + (o.dp_amount ? moneyTxt(o.dp_amount) : '') + '"></label><label class="field"><span>Metode DP</span><select id="edm">' + Object.keys(PAY).map(k => '<option value="' + k + '"' + (k === (o.dp_method || 'cash') ? ' selected' : '') + '>' + PAY[k] + '</option>').join('') + '</select></label></div><div class="form-error" hidden></div>',
     foot: '<button type="button" class="btn" data-close2>Batal</button><button type="button" class="btn btn-primary" id="esave">Simpan perubahan</button>'
@@ -4886,17 +5019,140 @@ async function cancelOrder(o) {
 /** Buka pesanan di kasir: isi keranjang dengan item pesanan (harga & stok terbaru), lalu bayar seperti biasa. */
 async function loadOrderToCart(o) {
   if (S.cart.length && !(await confirmBox({ title: 'Ganti isi keranjang?', message: 'Keranjang saat ini akan diganti dengan isi pesanan ' + o.order_no + '.', ok: 'Lanjutkan' }))) { return; }
+  await freshProducts(o.items);
   const lines = [], missing = [];
   o.items.forEach(i => {
     const p = S.products.find(x => x.id === i.product_id);
     if (!p) { missing.push(i.name); return; }
-    lines.push({ product_id: p.id, name: p.name, price: p.price, qty: i.qty, unit: p.unit, tracked: p.track_stock, max: p.track_stock ? p.stock : 999999 });
+    const ship = p.sku === 'ONGKIR';
+    lines.push({ product_id: p.id, name: p.name, price: ship ? i.price : p.price, qty: i.qty, unit: p.unit, tracked: p.track_stock, max: p.track_stock ? p.stock : 999999, ship });
   });
   if (!lines.length) { toast('Produk pesanan ini sudah tidak ada.', 'err'); return; }
   S.fix = null; S.cart = lines; S.orderId = o.id; S.orderIds = []; S.customerId = o.customer_id || 0; S.buyerName = ''; S.discType = o.discount_type === 'amount' ? 'amount' : 'percent'; S.discValue = o.discount_type === 'none' ? 0 : o.discount_value; S.pane = 'cart';
   go('kasir');
   if (missing.length) { toast('Produk tidak ditemukan dan dilewati: ' + missing.join(', '), 'err'); }
   else { toast('Pesanan ' + o.order_no + ' dibuka di kasir.', 'ok'); }
+}
+
+/* =====================================================================
+   PESAN LEWAT LINK & ONGKIR
+   - Admin memilih menu yang tampil, lalu membagikan link. Pelanggan mengisi
+     nama, nomor HP, alamat, menu & catatannya di halaman pesan/ (GitHub Pages).
+   - Pesanan masuk lewat Supabase dan diambil otomatis saat sinkron (tiap ±30 detik).
+   - Kasir admin maupun kasir biasa menentukan: tambah ongkir atau tanpa ongkir.
+   ===================================================================== */
+const PESAN_URL = 'https://reksa-yp.github.io/demo-kasirku/pesan/';
+const needShip = o => o.status === 'baru' && o.ship === 'antar' && !o.ship_set;
+function ordTags(o) {
+  const t = [];
+  if (o.source === 'link') { t.push('<span class="badge brand">Lewat link</span>'); }
+  if (o.ship === 'ambil') { t.push('<span class="badge">Ambil sendiri</span>'); }
+  else if (needShip(o)) { t.push('<span class="badge warn">Ongkir belum diatur</span>'); }
+  else if (o.ship_fee > 0) { t.push('<span class="badge">Ongkir ' + rp(o.ship_fee) + '</span>'); }
+  else if (o.ship === 'antar' && o.ship_set) { t.push('<span class="badge">Tanpa ongkir</span>'); }
+  return t.length ? '<span class="o-tags">' + t.join(' ') + '</span>' : '';
+}
+/** Produk baru (mis. "Ongkos kirim" yang dibuat otomatis) belum ada di layar -> muat ulang daftar produk. */
+async function freshProducts(items) {
+  if (!items.some(i => !S.products.find(x => x.id === i.product_id))) { return; }
+  try { const b = await api('bootstrap'); S.products = applyQueueStock(b.products); S.customers = b.customers; } catch (e) {}
+}
+function procOrder(o) {
+  if (needShip(o)) { shipBox(o, fresh => loadOrderToCart(fresh)); toast('Tentukan ongkir dulu: tambah ongkir atau tanpa ongkir.', ''); return; }
+  loadOrderToCart(o);
+}
+async function shipBox(o, after) {
+  if (o.status !== 'baru') { return; }
+  let fees = [5000, 10000, 15000];
+  try { fees = (await api('webGet')).cfg.fees; } catch (e) { if (e.code === 'AUTH') { return; } }
+  const has = o.ship_fee > 0, items = o.items.filter(i => i.name !== 'Ongkos kirim');
+  const sub = items.reduce((a, i) => a + i.price * i.qty, 0);
+  let yes = has || (o.ship === 'antar' && !o.ship_set);
+  const m = openModal({
+    title: 'Ongkir · ' + o.order_no, focus: yes ? '#shV' : '#shNo',
+    body: '<p style="margin:0 0 10px"><b>' + esc(o.customer_name) + '</b>' + (o.customer_addr ? '<br><span class="muted">' + esc(o.customer_addr) + '</span>' : '') + '</p>' +
+      '<div class="seg ship-seg" role="group" aria-label="Ongkir"><button type="button" id="shNo">Tanpa ongkir</button><button type="button" id="shYes">Tambah ongkir</button></div>' +
+      '<div id="shBox"><div class="ship-chips">' + fees.map(v => '<button type="button" class="chip" data-v="' + v + '">' + rp(v) + '</button>').join('') + '</div>' +
+      '<label class="field" style="margin-bottom:0"><span>Jumlah ongkir</span><input id="shV" class="money-input" type="text" inputmode="numeric" autocomplete="off" value="' + (has ? moneyTxt(o.ship_fee) : '') + '"></label></div>' +
+      '<div class="pay-total" style="margin-top:12px"><span>Total pesanan</span><strong id="shT"></strong></div><div class="form-error" id="shErr" hidden></div>',
+    foot: '<button type="button" class="btn" data-close2>Batal</button><button type="button" class="btn btn-primary" id="shGo">' + (after ? 'Simpan &amp; proses' : 'Simpan') + '</button>'
+  });
+  const v = m.$('#shV'), err = m.$('#shErr');
+  const draw = () => {
+    m.$('#shNo').setAttribute('aria-pressed', String(!yes)); m.$('#shYes').setAttribute('aria-pressed', String(yes)); m.$('#shBox').hidden = !yes;
+    const fee = yes ? moneyVal(v.value) : 0; m.$('#shT').textContent = rp(sub + fee) + (o.discount_type !== 'none' || ST().tax_rate ? ' *' : '');
+  };
+  m.$('#shNo').onclick = () => { yes = false; err.hidden = true; draw(); };
+  m.$('#shYes').onclick = () => { yes = true; draw(); v.focus(); };
+  m.$$('.ship-chips .chip').forEach(b => { b.onclick = () => { v.value = moneyTxt(b.dataset.v); err.hidden = true; draw(); }; });
+  v.oninput = () => { v.value = moneyTxt(v.value); err.hidden = true; draw(); };
+  m.$('[data-close2]').onclick = () => m.close();
+  m.$('#shGo').onclick = async e => {
+    const fee = yes ? moneyVal(v.value) : 0;
+    if (yes && !fee) { err.textContent = 'Isi jumlah ongkir, atau pilih "Tanpa ongkir".'; err.hidden = false; v.focus(); return; }
+    await run(e.currentTarget, async () => {
+      const r = await api('orderShip', { id: o.id, fee });
+      Object.assign(o, r.order); m.close(); drawPesanan();
+      toast(fee ? 'Ongkir ' + rp(fee) + ' ditambahkan ke ' + o.order_no + '.' : o.order_no + ' tanpa ongkir.', 'ok');
+      if (after) { after(o); }
+    });
+  };
+  draw();
+}
+function b64url(t) { return btoa(unescape(encodeURIComponent(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function webLinkOf(pub) {
+  const c = SY() && SY().shopCfg(); if (!c || !pub) { return ''; }
+  const m = /^https:\/\/([a-z0-9]+)\.supabase\.co$/.exec(c.url);
+  return PESAN_URL + '#' + b64url(JSON.stringify({ u: m ? m[1] : c.url, k: c.key, p: pub }));
+}
+async function webBox() {
+  const sy = SY(), st = sy ? sy.status() : { connected: false };
+  if (!st.connected) {
+    const m = openModal({ title: 'Link pesan', body: '<p>Pesan lewat link memakai <b>Sinkron Supabase</b>, karena pelanggan memesan dari HP mereka sendiri.</p><p class="muted">Sambungkan dulu di <b>Pengaturan → Sinkron Supabase</b>, lalu jalankan ulang <b>supabase/pinapos_sync.sql</b> di SQL Editor (versi baru berisi fungsi pesan lewat link).</p>',
+      foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn btn-primary" id="wGo">Buka Pengaturan</button>' });
+    m.$('[data-close2]').onclick = () => m.close(); m.$('#wGo').onclick = () => { m.close(); go('pengaturan'); };
+    return;
+  }
+  let d; try { d = await api('webGet'); } catch (e) { if (e.code !== 'AUTH') { toast(e.message, 'err'); } return; }
+  const c = d.cfg, pub = c.pub || sy.rand(16);
+  let on = c.configured ? c.on : true, chosen = new Set(c.items);
+  if (!c.configured) {   // pertama kali: ikuti pilihan Menu Status WA (tanpa jasa)
+    let off = []; try { off = (JSON.parse(store.get('ksr_menu') || '{}') || {}).off || []; } catch (e) { off = []; }
+    chosen = new Set(d.products.filter(p => p.type !== 'jasa' && !off.includes(p.id)).map(p => p.id));
+  }
+  const sorted = d.products.slice().sort((a, b) => String(a.category || '~').localeCompare(String(b.category || '~'), 'id') || ukuranUrut(a.name).localeCompare(ukuranUrut(b.name), 'id', { numeric: true }));
+  const link = webLinkOf(pub);
+  const state = st.webErr ? '<div class="form-error">' + esc(st.webErr) + '</div>' : c.configured ? (st.webLive ? '<p class="muted" style="margin:6px 0 0">Menu sudah tampil di link. Pesanan baru diambil otomatis saat sinkron.</p>' : '<p class="muted" style="margin:6px 0 0">Menunggu sinkron…</p>') : '<p class="muted" style="margin:6px 0 0">Tekan Simpan untuk mengaktifkan link.</p>';
+  const m = openModal({
+    title: 'Link pesan', size: 'wide', focus: '#wOn',
+    body: '<label class="check" style="margin-bottom:10px"><input type="checkbox" id="wOn"' + (on ? ' checked' : '') + '><span><b>Terima pesanan lewat link</b></span></label>' +
+      '<div class="web-link"><input id="wLink" type="text" readonly value="' + esc(link) + '" aria-label="Link pesan"><button type="button" class="btn" id="wCopy">Salin</button><button type="button" class="btn" id="wShare">Bagikan WA</button></div>' + state +
+      '<div class="grid2" style="margin-top:14px"><label class="field"><span>Tanggal diambil / dikirim (opsional)</span><input id="wDue" type="date" value="' + esc(c.due) + '"></label><label class="field"><span>Batas pesan</span><input id="wClose" type="text" maxlength="40" placeholder="mis. Sabtu pukul 20.00" value="' + esc(c.close) + '"></label></div>' +
+      '<label class="field"><span>Catatan toko di halaman pesan</span><input id="wInfo" type="text" maxlength="200" placeholder="mis. Pesanan diantar sore hari. Ongkir dikonfirmasi lewat WhatsApp." value="' + esc(c.info) + '"></label>' +
+      '<div class="grid2"><label class="field"><span>Nomor WhatsApp toko</span><input id="wWa" type="text" inputmode="tel" maxlength="20" value="' + esc(c.wa || ST().store_phone || '') + '"></label><label class="field"><span>Ongkir cepat untuk kasir (pisahkan koma)</span><input id="wFees" type="text" inputmode="numeric" value="' + esc(c.fees.join(', ')) + '"></label></div>' +
+      '<div class="m-head"><span class="field-label">Menu yang ditampilkan (<b id="wN"></b>)</span><span><button type="button" class="linkbtn" id="wAll">Pilih semua</button> · <button type="button" class="linkbtn" id="wNone">Kosongkan</button></span></div>' +
+      '<div class="m-list" id="wList">' + sorted.map(p => '<label class="check"><input type="checkbox" value="' + p.id + '"' + (chosen.has(p.id) ? ' checked' : '') + '><span>' + esc(p.name) + ' <small class="muted">' + esc(p.category || 'Lainnya') + ' · ' + rp(p.price) + '</small></span></label>').join('') + '</div>' +
+      '<p class="page-note" style="margin:0">Harga di link selalu mengikuti harga produk terbaru. Data yang dikirim ke link hanya nama toko, logo, menu & harga — tanpa stok, modal, atau data pelanggan.</p><div class="form-error" id="wErr" hidden></div>',
+    foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn btn-primary" id="wSave">Simpan</button>'
+  });
+  const boxes = m.$$('#wList input'), cnt = () => { m.$('#wN').textContent = boxes.filter(b => b.checked).length; };
+  boxes.forEach(b => { b.onchange = cnt; }); cnt();
+  m.$('#wAll').onclick = () => { boxes.forEach(b => { b.checked = true; }); cnt(); };
+  m.$('#wNone').onclick = () => { boxes.forEach(b => { b.checked = false; }); cnt(); };
+  m.$('#wCopy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link pesan disalin.', 'ok'); } catch (e) { m.$('#wLink').select(); toast('Salin link dari kotak di atas.', ''); } };
+  m.$('#wShare').onclick = () => waChat('', 'Pesan ' + (ST().store_name || 'di toko kami') + ' langsung lewat link ini ya:\n' + link);
+  m.$('[data-close2]').onclick = () => m.close();
+  m.$('#wSave').onclick = async e => {
+    const err = m.$('#wErr'), items = boxes.filter(b => b.checked).map(b => Number(b.value));
+    const fees = m.$('#wFees').value.split(',').map(x => moneyVal(x)).filter(x => x > 0);
+    if (m.$('#wOn').checked && !items.length) { err.textContent = 'Pilih minimal satu menu untuk ditampilkan.'; err.hidden = false; return; }
+    await run(e.currentTarget, async () => {
+      await api('webSave', { on: m.$('#wOn').checked, items, due: m.$('#wDue').value, close: m.$('#wClose').value.trim(), info: m.$('#wInfo').value.trim(), wa: m.$('#wWa').value.trim(), fees, pub });
+      sy.resetWeb(); m.close();
+      toast(m.$('#wOn').checked ? 'Tersimpan. Link pesan aktif setelah sinkron.' : 'Tersimpan. Link pesan ditutup sementara.', 'ok');
+      sy.run(true).then(() => { const s2 = sy.status(); if (s2.webErr) { toast(s2.webErr, 'err'); } });
+    });
+  };
 }
 
 /* =====================================================================
@@ -5173,7 +5429,7 @@ function saveMenu(list) {
   if (!ANDROID) { toast(list.length > 1 ? list.length + ' gambar menu diunduh.' : 'Gambar menu diunduh.', 'ok'); }
 }
 async function menuBox() {
-  const products = (await api('productList')).products;
+  const products = (await api('productList')).products.filter(p => p.sku !== 'ONGKIR');
   if (!products.length) { toast('Belum ada produk. Tambahkan produk dulu.', 'err'); return; }
   const logo = await statusLogo();
   let opt = {}; try { opt = JSON.parse(store.get('ksr_menu') || '{}') || {}; } catch (e) { opt = {}; }
@@ -6009,12 +6265,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.4.25';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.0';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.0', d: '2026-12-20', items: ["Pesan lewat link: pelanggan memesan sendiri dari link, pesanan masuk otomatis ke menu Pesanan", "Atur ongkir per pesanan (tambah ongkir atau tanpa ongkir) oleh kasir admin maupun kasir", "Catatan per menu ikut tampil di detail pesanan"] },
 ];
 if (!store.get('ksr_seenbuild') && !UPD.last) { store.set('ksr_seenbuild', APP_BUILD); }   // pemasangan baru: tidak perlu popup
 function canUpd() { return !!DESKTOP || /^https?:$/.test(location.protocol); }
@@ -6226,11 +6483,13 @@ ACT.syOff = async () => {
 /* data baru dari perangkat lain -> segarkan layar yang sedang terbuka (tanpa mengganggu yang sedang mengetik) */
 window.addEventListener('pinapos-sync', e => {
   if (!S.user) { return; }
+  const wn = e.detail && e.detail.webNew;
+  if (wn) { toast(wn + ' pesanan baru masuk lewat link.', 'ok'); if (S.view === 'pesanan' && !modals.length) { viewPesanan(); return; } }
   if (S.view === 'pengaturan' && $('#syncBody') && !modals.length && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) { drawSync(); }
   if (!(e.detail && e.detail.changed) || modals.length) { return; }
   markStale();
   if (S.view === 'kasir') { refreshCatalog(true); return; }
-  if (!['riwayat', 'dashboard', 'produk', 'pelanggan', 'pengguna'].includes(S.view)) { return; }
+  if (!['riwayat', 'dashboard', 'produk', 'pelanggan', 'pengguna', 'pesanan'].includes(S.view)) { return; }
   if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { return; }
   const v = $('#view'), y = v ? v.scrollTop : 0, w = window.scrollY;
   go(S.view); setTimeout(() => { if (v) { v.scrollTop = y; } window.scrollTo(0, w); }, 300);

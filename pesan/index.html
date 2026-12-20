@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 ASKER. All rights reserved. Powered by ASKER. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="ASKER">
+<meta name="robots" content="noindex">
+<title>Pesan online</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root{ --brand:#1f6f43; --bg:#f6f4f2; --card:#fff; --ink:#1d1a18; --mut:#6a625c; --line:#e7e1dc; --soft:color-mix(in srgb,var(--brand) 12%,#fff); --err:#c62828; --font:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; }
+@media (prefers-color-scheme:dark){ :root{ --bg:#121010; --card:#1d1a19; --ink:#f3eeea; --mut:#b2a8a1; --line:#332d2a; --soft:color-mix(in srgb,var(--brand) 22%,#1d1a19); --err:#ff8a80; } }
+*{ box-sizing:border-box; min-width:0; }
+[hidden]{ display:none !important; }
+body{ margin:0; font:16px/1.5 var(--font); color:var(--ink); background:var(--bg); }
+button,input,textarea{ font:inherit; color:inherit; }
+button{ cursor:pointer; }
+:focus-visible{ outline:3px solid color-mix(in srgb,var(--brand) 55%,transparent); outline-offset:2px; }
+.wrap{ max-width:520px; margin:0 auto; padding:14px 14px 110px; }
+.head{ background:var(--brand); color:#fff; border-radius:18px; padding:18px; display:flex; gap:14px; align-items:center; }
+.head img{ width:58px; height:58px; border-radius:14px; background:#fff; object-fit:contain; padding:4px; flex:none; }
+.head h1{ margin:0; font-size:24px; line-height:1.15; }
+.head p{ margin:4px 0 0; font-size:14px; opacity:.95; }
+.info{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 14px; margin-top:10px; font-size:14px; color:var(--mut); }
+h2{ font-size:18px; margin:20px 0 4px; }
+.cat{ font-size:13px; font-weight:700; color:var(--brand); margin:14px 0 6px; }
+.item{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:8px; }
+.item.on{ border-color:var(--brand); box-shadow:inset 4px 0 0 var(--brand); }
+.item.out{ opacity:.55; }
+.row{ display:flex; gap:10px; align-items:center; }
+.row .nm{ flex:1; } .nm b{ display:block; } .nm span{ color:var(--mut); font-size:15px; }
+.qty{ display:flex; align-items:center; gap:4px; }
+.qty button{ width:42px; height:42px; border-radius:11px; border:1px solid var(--line); background:var(--card); font-size:20px; font-weight:700; }
+.qty .add{ background:var(--brand); border-color:var(--brand); color:#fff; }
+.qty span{ width:28px; text-align:center; font-weight:700; }
+.item input{ margin-top:8px; }
+.card{ background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-top:16px; }
+label.f{ display:block; margin-bottom:12px; } label.f>span{ display:block; font-size:14px; font-weight:600; margin-bottom:4px; }
+input,textarea{ width:100%; min-height:46px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); font-size:16px; }
+textarea{ min-height:72px; resize:vertical; }
+.err{ color:var(--err); font-size:13px; margin-top:4px; }
+.seg{ display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px; }
+.seg button{ min-height:46px; border-radius:12px; border:1px solid var(--line); background:var(--card); font-weight:600; }
+.seg button[aria-pressed=true]{ border-color:var(--brand); color:var(--brand); background:var(--soft); }
+.bar{ position:fixed; left:0; right:0; bottom:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--card); border-top:1px solid var(--line); }
+.bar .in{ max-width:520px; margin:0 auto; display:flex; gap:12px; align-items:center; }
+.bar .in div{ flex:1; } .bar small{ color:var(--mut); }
+.btn{ min-height:48px; padding:0 18px; border-radius:12px; border:1px solid var(--line); background:var(--card); font-weight:700; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+.btn.p{ background:var(--brand); border-color:var(--brand); color:#fff; }
+.btn:disabled{ opacity:.6; }
+.msg{ text-align:center; padding:40px 18px; }
+.tick{ width:64px; height:64px; border-radius:50%; background:var(--soft); color:var(--brand); display:grid; place-items:center; margin:0 auto 10px; font-size:32px; font-weight:700; }
+.sum{ text-align:left; border-top:1px dashed var(--line); border-bottom:1px dashed var(--line); margin:14px 0; padding:10px 0; font-size:15px; }
+.sum div{ display:flex; justify-content:space-between; gap:10px; }
+.foot{ text-align:center; color:var(--mut); font-size:12px; margin-top:22px; }
+</style>
+</head>
+<body>
+<main class="wrap" id="app"><div class="msg">Memuat menu…</div></main>
+<div class="bar" id="bar" hidden><div class="in"><div><b id="bTot">Keranjang kosong</b><br><small id="bSub">Ongkir dikonfirmasi toko</small></div><button class="btn p" id="send" type="button">Kirim pesanan</button></div></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rp = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+const app = $('#app'), bar = $('#bar');
+let cfg = null, shop = null, cart = {}, notes = {}, errs = {}, ref = '', busy = false;
+let form = { name: '', phone: '', addr: '', note: '', mode: 'antar' };
+
+function parseHash() {
+  try {
+    let t = location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) { t += '='; }
+    const j = JSON.parse(decodeURIComponent(escape(atob(t))));
+    if (!j || !j.u || !j.k || !/^[A-Za-z0-9]{12,32}$/.test(j.p)) { return null; }
+    const url = /^[a-z0-9]+$/.test(j.u) ? 'https://' + j.u + '.supabase.co' : String(j.u);
+    if (!/^https:\/\/[^\s\/]+$/.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) { return null; }
+    return { url, key: String(j.k), pub: j.p };
+  } catch (e) { return null; }
+}
+async function rpc(name, args) {
+  const h = { 'Content-Type': 'application/json', apikey: cfg.key };
+  if (/^eyJ/.test(cfg.key)) { h.Authorization = 'Bearer ' + cfg.key; }
+  let r;
+  try { r = await fetch(cfg.url + '/rest/v1/rpc/' + name, { method: 'POST', headers: h, body: JSON.stringify(args), cache: 'no-store' }); }
+  catch (e) { throw new Error('Tidak tersambung ke internet. Periksa koneksi lalu coba lagi.'); }
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+  if (!r.ok) {
+    const m = String((j && (j.message || j.error)) || 'HTTP ' + r.status);
+    if (/PEMESANAN_DITUTUP/.test(m)) { throw new Error('Maaf, pemesanan sedang ditutup oleh toko.'); }
+    if (/TOKO_TIDAK_DITEMUKAN/.test(m)) { throw new Error('Link pesan tidak ditemukan. Minta link terbaru ke toko.'); }
+    if (/TERLALU_BANYAK/.test(m)) { throw new Error('Terlalu banyak pesanan dalam waktu singkat. Coba lagi beberapa menit lagi.'); }
+    if (/nomor HP/.test(m)) { throw new Error('Nomor HP belum benar.'); }
+    throw new Error('Pesanan gagal dikirim (' + m + ').');
+  }
+  return j;
+}
+const KEY = () => 'pinapos_pesan_' + cfg.pub;
+function remember() { try { localStorage.setItem(KEY(), JSON.stringify({ name: form.name, phone: form.phone, addr: form.addr, mode: form.mode })); } catch (e) {} }
+function recall() { try { const d = JSON.parse(localStorage.getItem(KEY()) || 'null'); if (d) { Object.assign(form, { name: d.name || '', phone: d.phone || '', addr: d.addr || '', mode: d.mode === 'ambil' ? 'ambil' : 'antar' }); } } catch (e) {} }
+const P = id => shop.items.find(x => x.id === Number(id));
+const count = () => Object.values(cart).reduce((a, b) => a + b, 0);
+const subtotal = () => Object.entries(cart).reduce((a, [id, q]) => a + (P(id) ? P(id).price * q : 0), 0);
+const groups = list => { const m = new Map(); list.forEach(p => { if (!m.has(p.cat)) { m.set(p.cat, []); } m.get(p.cat).push(p); }); return [...m]; };
+const waNum = n => String(n || '').replace(/\D/g, '').replace(/^0/, '62');
+const tgl = d => new Date(d + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function fail(msg) { bar.hidden = true; app.innerHTML = '<div class="msg"><h1 style="font-size:22px">' + esc(msg) + '</h1><p style="color:var(--mut)">Hubungi toko untuk meminta link pesan yang benar.</p></div>' + foot(); }
+const foot = () => '<p class="foot">Pesan online dengan PinaPos · Support UMKM · Powered by ASKER</p>';
+
+function head() {
+  const sub = [shop.due ? 'Dikirim ' + tgl(shop.due) : '', shop.close ? 'Pesan paling lambat ' + shop.close : ''].filter(Boolean).map(esc).join(' · ');
+  return '<div class="head">' + (shop.logo && /^data:image\//.test(shop.logo) ? '<img src="' + esc(shop.logo) + '" alt="">' : '') + '<div><h1>' + esc(shop.name || 'Toko') + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div></div>' + (shop.info ? '<div class="info">' + esc(shop.info) + '</div>' : '');
+}
+function keep() {
+  const g = id => document.getElementById(id);
+  if (g('fName')) { form.name = g('fName').value; form.phone = g('fPhone').value; form.note = g('fNote').value; if (g('fAddr')) { form.addr = g('fAddr').value; } }
+  document.querySelectorAll('[data-note]').forEach(i => { notes[i.dataset.note] = i.value; });
+}
+function render() {
+  if (!shop.open) { bar.hidden = true; app.innerHTML = head() + '<div class="card msg"><h2 style="margin:0">Pemesanan sedang ditutup</h2><p style="color:var(--mut)">Silakan cek lagi nanti atau hubungi toko.</p></div>' + foot(); return; }
+  const e = errs, f = form;
+  app.innerHTML = head() + '<h2>Pilih menu</h2>' + (e.cart ? '<p class="err">' + esc(e.cart) + '</p>' : '') +
+    (shop.items.length ? groups(shop.items).map(([cat, l]) => '<div class="cat">' + esc(cat) + '</div>' + l.map(p => {
+      const q = cart[p.id] || 0;
+      return '<div class="item' + (q ? ' on' : '') + (p.out ? ' out' : '') + '"><div class="row"><div class="nm"><b>' + esc(p.name) + '</b><span>' + rp(p.price) + (p.out ? ' · Habis' : '') + '</span></div>' +
+        (p.out ? '' : '<div class="qty">' + (q ? '<button type="button" data-m="' + p.id + '" aria-label="Kurangi ' + esc(p.name) + '">−</button><span aria-live="polite">' + q + '</span>' : '') + '<button type="button" class="add" data-p="' + p.id + '" aria-label="Tambah ' + esc(p.name) + '">+</button></div>') + '</div>' +
+        (q ? '<input id="n' + p.id + '" data-note="' + p.id + '" maxlength="80" placeholder="Catatan untuk menu ini (opsional)" value="' + esc(notes[p.id] || '') + '">' : '') + '</div>';
+    }).join('')).join('') : '<p style="color:var(--mut)">Menu belum tersedia.</p>') +
+    '<div class="card"><h2 style="margin-top:0">Data pemesan</h2>' +
+    '<label class="f"><span>Nama</span><input id="fName" autocomplete="name" maxlength="60" value="' + esc(f.name) + '">' + (e.name ? '<div class="err">' + e.name + '</div>' : '') + '</label>' +
+    '<label class="f"><span>Nomor HP / WhatsApp</span><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="18" placeholder="08xxxxxxxxxx" value="' + esc(f.phone) + '">' + (e.phone ? '<div class="err">' + e.phone + '</div>' : '') + '</label>' +
+    '<div class="seg" role="group" aria-label="Cara terima pesanan"><button type="button" data-mode="antar" aria-pressed="' + (f.mode === 'antar') + '">Diantar</button><button type="button" data-mode="ambil" aria-pressed="' + (f.mode === 'ambil') + '">Ambil sendiri</button></div>' +
+    (f.mode === 'antar' ? '<label class="f"><span>Alamat pengiriman</span><textarea id="fAddr" autocomplete="street-address" maxlength="250" placeholder="Nama jalan, RT/RW, patokan rumah">' + esc(f.addr) + '</textarea>' + (e.addr ? '<div class="err">' + e.addr + '</div>' : '') + '</label>' : '') +
+    '<label class="f" style="margin-bottom:0"><span>Catatan pesanan (opsional)</span><textarea id="fNote" maxlength="200">' + esc(f.note) + '</textarea></label>' + (e.send ? '<p class="err">' + esc(e.send) + '</p>' : '') + '</div>' + foot();
+  bar.hidden = false;
+  $('#bTot').textContent = count() ? count() + ' item · ' + rp(subtotal()) : 'Keranjang kosong';
+  $('#bSub').textContent = f.mode === 'antar' ? 'Belum termasuk ongkir' : 'Ambil sendiri di toko';
+  bind();
+}
+function bind() {
+  document.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { keep(); cart[b.dataset.p] = Math.min(99, (cart[b.dataset.p] || 0) + 1); delete errs.cart; render(); }; });
+  document.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { keep(); const id = b.dataset.m; cart[id]--; if (cart[id] <= 0) { delete cart[id]; delete notes[id]; } render(); }; });
+  document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { keep(); form.mode = b.dataset.mode; delete errs.addr; render(); }; });
+  [['fName', 'name'], ['fPhone', 'phone'], ['fAddr', 'addr']].forEach(([id, k]) => { const el = document.getElementById(id); if (el) { el.oninput = () => { if (errs[k]) { delete errs[k]; el.parentElement.querySelector('.err')?.remove(); } }; } });
+}
+async function send() {
+  if (busy) { return; }
+  keep();
+  const f = form, e = {}, ph = f.phone.replace(/[\s.-]/g, '');
+  if (!count()) { e.cart = 'Pilih minimal satu menu dulu.'; }
+  if (!f.name.trim()) { e.name = 'Isi nama pemesan.'; }
+  if (!/^(\+?62|0)8\d{7,12}$/.test(ph)) { e.phone = 'Nomor HP belum benar, contoh 081234567890.'; }
+  if (f.mode === 'antar' && f.addr.trim().length < 8) { e.addr = 'Isi alamat lengkap dengan patokan.'; }
+  errs = e;
+  if (Object.keys(e).length) { render(); const first = document.querySelector('.err'); if (first) { first.scrollIntoView({ block: 'center' }); } return; }
+  if (!ref) { const a = new Uint8Array(12); crypto.getRandomValues(a); ref = 'w' + Date.now().toString(36) + Array.from(a, b => (b % 36).toString(36)).join(''); }
+  const items = Object.entries(cart).map(([id, q]) => ({ id: Number(id), qty: q, note: (notes[id] || '').trim().slice(0, 80) }));
+  const data = { name: f.name.trim().slice(0, 60), phone: ph, mode: f.mode, addr: f.mode === 'antar' ? f.addr.trim().slice(0, 250) : '', note: f.note.trim().slice(0, 200), items };
+  const btn = $('#send'); busy = true; btn.disabled = true; btn.textContent = 'Mengirim…';
+  try {
+    const id = await rpc('pinapos_order_submit', { p_pub: cfg.pub, p_ref: ref, p_data: data });
+    remember(); done(id, data); cart = {}; notes = {}; ref = ''; form.note = '';
+  } catch (er) { errs = { send: er.message }; render(); document.querySelector('.err')?.scrollIntoView({ block: 'center' }); }
+  finally { busy = false; btn.disabled = false; btn.textContent = 'Kirim pesanan'; }
+}
+function done(id, d) {
+  bar.hidden = true; scrollTo(0, 0);
+  const sub = d.items.reduce((a, i) => a + P(i.id).price * i.qty, 0), code = 'W-' + id;
+  const lines = d.items.map(i => i.qty + 'x ' + P(i.id).name + (i.note ? ' (' + i.note + ')' : ''));
+  const text = 'Halo ' + (shop.name || '') + ', saya baru pesan lewat link.\nKode: ' + code + '\nNama: ' + d.name + '\n' + lines.join('\n') + '\nSubtotal: ' + rp(sub) + '\n' + (d.mode === 'antar' ? 'Diantar ke: ' + d.addr : 'Ambil sendiri');
+  const wa = shop.phone ? 'https://wa.me/' + waNum(shop.phone) + '?text=' + encodeURIComponent(text) : '';
+  app.innerHTML = head() + '<div class="card msg"><div class="tick" aria-hidden="true">✓</div><h2 style="margin:0">Pesanan terkirim</h2><p style="color:var(--mut);margin:6px 0 0">Kode pesanan <b style="color:var(--ink)">' + esc(code) + '</b><br>Toko akan mengonfirmasi total' + (d.mode === 'antar' ? ' dan ongkir' : '') + ' lewat WhatsApp.</p>' +
+    '<div class="sum">' + d.items.map(i => '<div><span>' + i.qty + '× ' + esc(P(i.id).name) + '</span><span>' + rp(P(i.id).price * i.qty) + '</span></div>' + (i.note ? '<div style="color:var(--mut);font-size:13px;padding-left:12px">' + esc(i.note) + '</div>' : '')).join('') +
+    '<div style="margin-top:6px"><b>Subtotal</b><b>' + rp(sub) + '</b></div><div style="color:var(--mut);font-size:14px"><span>' + (d.mode === 'antar' ? 'Ongkir' : 'Diambil sendiri') + '</span><span>' + (d.mode === 'antar' ? 'dikonfirmasi toko' : '') + '</span></div></div>' +
+    '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' + (wa ? '<a class="btn p" href="' + esc(wa) + '" target="_blank" rel="noopener">Konfirmasi ke WhatsApp toko</a>' : '') + '<button class="btn" type="button" id="again">Pesan lagi</button></div></div>' + foot();
+  $('#again').onclick = () => { errs = {}; render(); };
+}
+async function start() {
+  cfg = parseHash();
+  if (!cfg) { fail('Link pesan tidak lengkap'); return; }
+  try { shop = await rpc('pinapos_shop_get', { p_pub: cfg.pub }); } catch (e) { fail(e.message); return; }
+  if (!shop || !Array.isArray(shop.items)) { fail('Link pesan tidak ditemukan'); return; }
+  if (/^#[0-9a-f]{6}$/i.test(shop.brand || '')) { document.documentElement.style.setProperty('--brand', shop.brand); }
+  document.title = 'Pesan · ' + (shop.name || 'Toko');
+  recall(); render();
+}
+$('#send').onclick = send;
+addEventListener('hashchange', start);
+start();
+}
+</script>
+</body>
+</html>
