@@ -25,6 +25,12 @@ tgl = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=7
 s = re.sub(r"\n  \{ v: '" + re.escape(v) + r"',[^\n]*\},", "", s)
 entry = "  { v: '%s', d: '%s', items: %s }," % (v, tgl, json.dumps(items, ensure_ascii=False).replace("<", "\\u003c"))
 s = s.replace("/*CL*/", "/*CL*/\n" + entry, 1)
+# SQL Supabase ikut di aplikasi (tombol "Perbarui database"): salin ulang dari supabase/pinapos_sync.sql
+import os
+if os.path.exists("supabase/pinapos_sync.sql") and "<!--SQL-->" in s:
+    sql = open("supabase/pinapos_sync.sql", encoding="utf-8").read()
+    assert "</script" not in sql.lower()
+    s = re.sub(r"<!--SQL--><script type=\"text/plain\" id=\"supaSql\">\n.*?</script><!--/SQL-->", lambda _: '<!--SQL--><script type="text/plain" id="supaSql">\n' + sql + '</script><!--/SQL-->', s, count=1, flags=re.S)
 open(f, "w", encoding="utf-8").write(s)
 print(f"Versi -> {v} ({len(items)} poin catatan)")
 PY

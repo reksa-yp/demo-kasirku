@@ -215,6 +215,7 @@ table.t{ width:100%; border-collapse:collapse; font-size:14px; }
 .modal-card.wide{ width:min(860px,100%); }
 .tx-void td{ opacity:.6; } .tx-void td.num{ text-decoration:line-through; } .tx-void td.nowrap.num{ text-decoration:none; }
 .e-line{ display:flex; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); } .e-line > div{ flex:1; min-width:0; } .e-line input{ width:56px; text-align:center; padding-left:4px; padding-right:4px; }
+.db-steps{ margin:0 0 12px; padding-left:22px; line-height:1.55; } .db-steps li{ margin-bottom:12px; } .db-steps .btn{ margin-top:6px; } .db-raw textarea{ width:100%; font:12px/1.4 ui-monospace,monospace; margin-top:6px; }
 .web-link{ display:flex; gap:8px; } .web-link input{ flex:1; min-width:0; font-size:14px; } .ship-seg{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; } .ship-seg button{ min-height:46px; border-radius:12px; border:1px solid var(--line); background:var(--surface); font-weight:700; } .ship-seg button[aria-pressed=true]{ border-color:var(--brand); color:var(--brand); background:var(--brand-soft); } .ship-chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
 .o-tags{ display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .o-tags .badge{ flex:none; } .t td .o-tags .badge{ white-space:nowrap; }
 .m-head{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
@@ -2337,7 +2338,12 @@ function createSync_(ctx) {
   /* alamat publik untuk halaman pesan: URL + anon key (memang publik) + kode link; kode toko TIDAK ikut */
   function shopCfg() { var m = meta(); return m.cfg ? { url: m.cfg.url, key: m.cfg.key } : null; }
   function resetWeb() { var m = meta(); m.webHash = ''; m.webErr = ''; ctx.save(); }
-  return { hook: hook, tag: tag, run: run, api: { status: status, connect: connect, disconnect: disconnect, run: run, setPaused: setPaused, code: code, parseCode: parseCode, shopCfg: shopCfg, resetWeb: resetWeb, rand: rand_ } };
+  /* versi database di Supabase (0 = fungsi versi belum ada / SQL lama) */
+  function checkDb() {
+    var m = meta(); if (!m.cfg) { return Promise.reject(new Error('Belum tersambung ke Supabase.')); }
+    return call(m.cfg, 'pinapos_schema_version', {}).then(function (v) { return Number(v) || 0; }, function (e) { if (e.status === 404 || /belum ada di Supabase|Could not find the function|does not exist|PGRST202/i.test(e.message)) { return 0; } throw e; });
+  }
+  return { hook: hook, tag: tag, run: run, api: { status: status, connect: connect, disconnect: disconnect, run: run, setPaused: setPaused, code: code, parseCode: parseCode, shopCfg: shopCfg, resetWeb: resetWeb, rand: rand_, checkDb: checkDb } };
 }
 
 /* storage: { get():string|null, set(str), clear() } */
@@ -5105,6 +5111,46 @@ function webLinkOf(pub) {
   const m = /^https:\/\/([a-z0-9]+)\.supabase\.co$/.exec(c.url);
   return PESAN_URL + '#' + b64url(JSON.stringify({ u: m ? m[1] : c.url, k: c.key, p: pub }));
 }
+/* ---------- Perbarui database Supabase (SQL ikut di aplikasi, lihat <script id="supaSql">) ---------- */
+const DB_VERSION = 2;
+/** true = sudah terbaru, false = perlu diperbarui, null = tidak bisa dicek (offline dll.) */
+async function dbFresh() { const sy = SY(); if (!sy || !sy.status().connected) { return null; } try { return (await sy.checkDb()) >= DB_VERSION; } catch (e) { return null; } }
+const isDbMissing = msg => /belum ada di Supabase|Could not find the function/i.test(String(msg || ''));
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); return ok;
+}
+function dbBox(after) {
+  const sy = SY(), c = sy && sy.shopCfg(); if (!c) { toast('Sambungkan Supabase dulu di Pengaturan.', 'err'); return; }
+  const sql = ($('#supaSql') || {}).textContent || '', ref = /^https:\/\/([a-z0-9]+)\.supabase\.co$/.exec(c.url);
+  const editor = ref ? 'https://supabase.com/dashboard/project/' + ref[1] + '/sql/new' : 'https://supabase.com/dashboard';
+  const m = openModal({
+    title: 'Perbarui database Supabase',
+    body: '<p style="margin:0 0 12px">Fitur baru butuh tabel & fungsi baru di Supabase. Cukup sekali, dan <b>data toko tidak berubah</b>.</p>' +
+      '<ol class="db-steps"><li><b>Salin SQL</b><br><button type="button" class="btn btn-primary" id="dbCopy">Salin SQL</button> <span class="muted" id="dbCopied"></span></li>' +
+      '<li><b>Buka SQL Editor</b>, masuk ke akun Supabase bila diminta<br><a class="btn" id="dbOpen" href="' + esc(editor) + '" target="_blank" rel="noopener" style="text-decoration:none">Buka SQL Editor</a></li>' +
+      '<li>Tekan lama di kotak editor → <b>Tempel</b>, lalu tekan <b>Run</b>. Tunggu sampai muncul <b>Success</b>.</li>' +
+      '<li>Kembali ke PinaPos, lalu tekan <b>Cek lagi</b>.</li></ol>' +
+      '<details class="db-raw"><summary>Salin gagal? Tampilkan SQL</summary><textarea id="dbTxt" readonly rows="6" spellcheck="false"></textarea></details>' +
+      '<div class="form-error" id="dbErr" hidden></div>' + (ref ? '' : '<p class="page-note">Alamat project bukan *.supabase.co — buka SQL Editor dari dashboard Supabase Anda.</p>'),
+    foot: '<button type="button" class="btn" data-close2>Nanti saja</button><button type="button" class="btn btn-primary" id="dbCheck">Cek lagi</button>'
+  });
+  m.$('#dbTxt').value = sql;
+  m.$('#dbCopy').onclick = async () => { const ok = await copyText(sql); m.$('#dbCopied').textContent = ok ? 'Tersalin ✓' : 'Gagal — salin dari kotak di bawah'; if (!ok) { const d = m.$('.db-raw'); d.open = true; m.$('#dbTxt').select(); } };
+  m.$('[data-close2]').onclick = () => m.close();
+  m.$('#dbCheck').onclick = async e => {
+    const err = m.$('#dbErr'); err.hidden = true;
+    await run(e.currentTarget, async () => {
+      let v; try { v = await sy.checkDb(); } catch (x) { err.textContent = 'Tidak bisa mengecek: ' + x.message; err.hidden = false; return; }
+      if (v < DB_VERSION) { err.textContent = 'Database belum diperbarui. Pastikan SQL sudah di-Run sampai muncul "Success", lalu cek lagi.'; err.hidden = false; return; }
+      drawSync.db = null; sy.resetWeb(); m.close(); toast('Database Supabase sudah versi terbaru.', 'ok');
+      await sy.run(true); if (S.view === 'pengaturan') { drawSync(); }
+      if (after) { after(); }
+    });
+  };
+}
+ACT.dbUpdate = () => dbBox(() => { if (S.view === 'pengaturan') { drawSync(); } });
 async function webBox() {
   const sy = SY(), st = sy ? sy.status() : { connected: false };
   if (!st.connected) {
@@ -5114,6 +5160,7 @@ async function webBox() {
     return;
   }
   let d; try { d = await api('webGet'); } catch (e) { if (e.code !== 'AUTH') { toast(e.message, 'err'); } return; }
+  if ((await dbFresh()) === false) { dbBox(() => webBox()); return; }   // database lama: perbarui dulu, lalu lanjut ke Link pesan
   const c = d.cfg, pub = c.pub || sy.rand(16);
   let on = c.configured ? c.on : true, chosen = new Set(c.items);
   if (!c.configured) {   // pertama kali: ikuti pilihan Menu Status WA (tanpa jasa)
@@ -5122,7 +5169,7 @@ async function webBox() {
   }
   const sorted = d.products.slice().sort((a, b) => String(a.category || '~').localeCompare(String(b.category || '~'), 'id') || ukuranUrut(a.name).localeCompare(ukuranUrut(b.name), 'id', { numeric: true }));
   const link = webLinkOf(pub);
-  const state = st.webErr ? '<div class="form-error">' + esc(st.webErr) + '</div>' : c.configured ? (st.webLive ? '<p class="muted" style="margin:6px 0 0">Menu sudah tampil di link. Pesanan baru diambil otomatis saat sinkron.</p>' : '<p class="muted" style="margin:6px 0 0">Menunggu sinkron…</p>') : '<p class="muted" style="margin:6px 0 0">Tekan Simpan untuk mengaktifkan link.</p>';
+  const state = st.webErr ? '<div class="form-error">' + esc(st.webErr) + (isDbMissing(st.webErr) ? ' <button type="button" class="linkbtn" data-act="dbUpdate">Perbarui database</button>' : '') + '</div>' : c.configured ? (st.webLive ? '<p class="muted" style="margin:6px 0 0">Menu sudah tampil di link. Pesanan baru diambil otomatis saat sinkron.</p>' : '<p class="muted" style="margin:6px 0 0">Menunggu sinkron…</p>') : '<p class="muted" style="margin:6px 0 0">Tekan Simpan untuk mengaktifkan link.</p>';
   const m = openModal({
     title: 'Link pesan', size: 'wide', focus: '#wOn',
     body: '<label class="check" style="margin-bottom:10px"><input type="checkbox" id="wOn"' + (on ? ' checked' : '') + '><span><b>Terima pesanan lewat link</b></span></label>' +
@@ -5150,7 +5197,7 @@ async function webBox() {
       await api('webSave', { on: m.$('#wOn').checked, items, due: m.$('#wDue').value, close: m.$('#wClose').value.trim(), info: m.$('#wInfo').value.trim(), wa: m.$('#wWa').value.trim(), fees, pub });
       sy.resetWeb(); m.close();
       toast(m.$('#wOn').checked ? 'Tersimpan. Link pesan aktif setelah sinkron.' : 'Tersimpan. Link pesan ditutup sementara.', 'ok');
-      sy.run(true).then(() => { const s2 = sy.status(); if (s2.webErr) { toast(s2.webErr, 'err'); } });
+      sy.run(true).then(() => { const s2 = sy.status(); if (isDbMissing(s2.webErr)) { dbBox(); } else if (s2.webErr) { toast(s2.webErr, 'err'); } });
     });
   };
 }
@@ -6265,12 +6312,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.0';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.1';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.1', d: '2026-12-20', items: ["Tombol Perbarui database: SQL Supabase sudah ada di aplikasi, tinggal salin, buka SQL Editor, dan Run", "Link pesan langsung menawarkan pembaruan bila database Supabase masih versi lama"] },
   { v: '1.5.0', d: '2026-12-20', items: ["Pesan lewat link: pelanggan memesan sendiri dari link, pesanan masuk otomatis ke menu Pesanan", "Atur ongkir per pesanan (tambah ongkir atau tanpa ongkir) oleh kasir admin maupun kasir", "Catatan per menu ikut tampil di detail pesanan"] },
 ];
 if (!store.get('ksr_seenbuild') && !UPD.last) { store.set('ksr_seenbuild', APP_BUILD); }   // pemasangan baru: tidak perlu popup
@@ -6445,12 +6493,16 @@ function drawSync() {
   const state = s.paused ? 'Dijeda' : s.running ? 'Menyinkron…' : !s.online ? 'Offline — menunggu internet' : s.err ? 'Terhubung (ada kendala)' : 'Terhubung';
   el.innerHTML = '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><span class="badge ' + (s.err || s.paused || !s.online ? '' : 'ok') + '">' + esc(state) + '</span><span class="muted">Project: ' + esc(s.host) + '</span><span class="muted">Huruf perangkat ini: <b>' + esc(s.tag) + '</b> (muncul di nomor invoice)</span></div>' +
     '<div class="muted" style="font-size:14px;line-height:1.7">Menunggu dikirim: <b>' + s.pending + '</b> perubahan<br>Sinkron terakhir: <b>' + (s.last ? esc(dmyhm(s.last)) : 'belum ada') + '</b>' +
-    (s.err ? '<br><span style="color:var(--danger)">Gagal terakhir: ' + esc(s.err) + '</span>' : '') + '</div>' +
+    (s.err ? '<br><span style="color:var(--danger)">Gagal terakhir: ' + esc(s.err) + '</span>' : '') + '<br>Database: <b id="dbState">memeriksa…</b></div>' +
     '<div class="actions" style="margin-top:14px;flex-wrap:wrap"><button type="button" class="btn btn-primary" data-act="sySync">Sinkron sekarang</button>' +
     '<button type="button" class="btn" data-act="syPause">' + (s.paused ? 'Lanjutkan sinkron' : 'Jeda sinkron') + '</button>' +
     '<button type="button" class="btn" data-act="syCopy">Salin kode sambung</button>' +
+    '<button type="button" class="btn" data-act="dbUpdate">Perbarui database</button>' +
     '<button type="button" class="btn btn-danger" data-act="syOff">Putuskan</button></div>' +
     '<p class="page-note" style="margin:14px 0 0">Kode sambung = kunci akses data toko. Berikan hanya ke perangkat kasir Anda sendiri. Putuskan tidak menghapus data di perangkat ini.</p>';
+  const now = Date.now();
+  if (!drawSync.db || now - drawSync.db.at > 60000) { drawSync.db = { at: now, p: dbFresh() }; }
+  drawSync.db.p.then(ok => { const e = $('#dbState'); if (e) { e.innerHTML = ok ? 'versi terbaru' : ok === false ? '<span style="color:var(--danger)">perlu diperbarui</span>' : 'belum bisa dicek (offline)'; } });
 }
 async function syConnect(btn, mode) {
   const api = SY(); if (!api) { return; }
@@ -6704,5 +6756,272 @@ Object.assign(VIEWS, {
 boot();
 
 </script>
+<!--SQL--><script type="text/plain" id="supaSql">
+-- =====================================================================
+-- PinaPos - sinkron Supabase (jalankan SEKALI di Supabase -> SQL Editor)
+--
+-- Cara kerja: tiap perubahan data dari perangkat kasir disimpan sebagai
+-- "event" berurutan (append-only). Perangkat lain menarik event yang
+-- belum mereka punya. Aplikasi hanya memanggil 3 fungsi di bawah dengan
+-- anon/publishable key; tabelnya sendiri TERKUNCI (tidak bisa dibaca
+-- langsung lewat API). Kunci akses = "kode toko" acak (32 karakter) yang
+-- dibuat aplikasi saat Anda menekan "Buat toko baru".
+-- Aman dijalankan ulang.
+-- =====================================================================
+
+create table if not exists public.pinapos_changes (
+  seq        bigint      primary key,
+  store_id   text        not null,
+  device_id  text        not null,
+  ref        text        not null,
+  tbl        text        not null,
+  op         text        not null,
+  row_id     bigint,
+  data       jsonb       not null,
+  created_at timestamptz not null default now(),
+  unique (store_id, ref)                       -- kirim ulang tidak menggandakan
+);
+create index if not exists pinapos_changes_store_seq on public.pinapos_changes (store_id, seq);
+
+create table if not exists public.pinapos_devices (
+  store_id   text        not null,
+  device_id  text        not null,
+  tag        text        not null,             -- huruf perangkat (A, B, C...) di nomor invoice
+  label      text,
+  created_at timestamptz not null default now(),
+  primary key (store_id, device_id),
+  unique (store_id, tag)
+);
+
+create sequence if not exists public.pinapos_seq;
+
+-- Kunci tabel: tanpa policy = anon/authenticated tidak bisa akses langsung.
+alter table public.pinapos_changes enable row level security;
+alter table public.pinapos_devices enable row level security;
+revoke all on public.pinapos_changes from anon, authenticated;
+revoke all on public.pinapos_devices from anon, authenticated;
+revoke all on sequence public.pinapos_seq from anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Daftarkan perangkat; mengembalikan huruf perangkat (A..Z).
+-- p_create = true  -> boleh membuat toko baru
+-- p_create = false -> hanya bergabung ke toko yang sudah ada
+-- ---------------------------------------------------------------------
+create or replace function public.pinapos_register(
+  p_store text, p_device text, p_label text default null, p_create boolean default false
+) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  t text; i int; cnt int;
+  letters constant text := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+begin
+  if p_store is null or length(p_store) < 24 then raise exception 'kode toko tidak valid'; end if;
+  if p_device is null or length(p_device) < 4 then raise exception 'id perangkat tidak valid'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('pinapos:' || p_store, 0));
+
+  select tag into t from pinapos_devices where store_id = p_store and device_id = p_device;
+  if t is not null then return t; end if;
+
+  select count(*) into cnt from pinapos_devices where store_id = p_store;
+  if cnt = 0 and not p_create then raise exception 'KODE_TOKO_TIDAK_DITEMUKAN'; end if;
+  if cnt >= 26 then raise exception 'jumlah perangkat maksimal 26 per toko'; end if;
+
+  for i in 1..26 loop
+    t := substr(letters, i, 1);
+    exit when not exists (select 1 from pinapos_devices where store_id = p_store and tag = t);
+  end loop;
+  insert into pinapos_devices (store_id, device_id, tag, label)
+  values (p_store, p_device, t, left(coalesce(p_label, ''), 80));
+  return t;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Kirim event. Penulisan per toko diserialkan (advisory lock) supaya urutan
+-- "seq" sama dengan urutan commit -> perangkat lain tidak pernah kelewatan event.
+-- ---------------------------------------------------------------------
+create or replace function public.pinapos_push(p_store text, p_device text, p_events jsonb)
+returns bigint
+language plpgsql security definer set search_path = public as $$
+declare e jsonb;
+begin
+  if p_store is null or length(p_store) < 24 then raise exception 'kode toko tidak valid'; end if;
+  if not exists (select 1 from pinapos_devices where store_id = p_store and device_id = p_device) then
+    raise exception 'KODE_TOKO_TIDAK_DITEMUKAN';
+  end if;
+  if jsonb_typeof(p_events) <> 'array' or jsonb_array_length(p_events) > 1000 then
+    raise exception 'format event tidak valid';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('pinapos:' || p_store, 0));
+  for e in select * from jsonb_array_elements(p_events) loop
+    insert into pinapos_changes (seq, store_id, device_id, ref, tbl, op, row_id, data)
+    values (nextval('public.pinapos_seq'), p_store, p_device,
+            e->>'ref', coalesce(e->>'t', ''), coalesce(e->>'o', ''), nullif(e->>'id', '')::bigint, e)
+    on conflict (store_id, ref) do nothing;
+  end loop;
+  return coalesce((select max(seq) from pinapos_changes where store_id = p_store), 0);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Tarik event yang belum dimiliki perangkat (seq > p_after), urut.
+-- ---------------------------------------------------------------------
+create or replace function public.pinapos_pull(p_store text, p_after bigint default 0, p_limit int default 500)
+returns table (seq bigint, device_id text, data jsonb)
+language plpgsql security definer set search_path = public stable as $$
+begin
+  if p_store is null or length(p_store) < 24 then raise exception 'kode toko tidak valid'; end if;
+  return query
+    select c.seq, c.device_id, c.data
+    from pinapos_changes c
+    where c.store_id = p_store and c.seq > coalesce(p_after, 0)
+    order by c.seq
+    limit least(greatest(coalesce(p_limit, 500), 1), 1000);
+end $$;
+
+-- Hanya 3 fungsi ini yang boleh dipanggil dari aplikasi.
+revoke all on function public.pinapos_register(text, text, text, boolean) from public;
+revoke all on function public.pinapos_push(text, text, jsonb) from public;
+revoke all on function public.pinapos_pull(text, bigint, int) from public;
+grant execute on function public.pinapos_register(text, text, text, boolean) to anon, authenticated;
+grant execute on function public.pinapos_push(text, text, jsonb) to anon, authenticated;
+grant execute on function public.pinapos_pull(text, bigint, int) to anon, authenticated;
+
+notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- PESAN LEWAT LINK (tambahan versi 1.5) - aman dijalankan ulang
+-- Halaman pesan publik hanya tahu "kode link" (bukan kode toko).
+-- Pelanggan hanya bisa: membaca menu yang diterbitkan toko, dan mengirim pesanan.
+-- Perangkat kasir mengambil pesanan itu dengan kode toko, lalu menandai selesai.
+-- =====================================================================
+create table if not exists public.pinapos_shops (
+  pub_id     text        primary key,
+  store_id   text        not null,
+  open       boolean     not null default true,
+  data       jsonb       not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists pinapos_shops_store on public.pinapos_shops (store_id);
+
+create table if not exists public.pinapos_web_orders (
+  id         bigserial   primary key,
+  pub_id     text        not null,
+  store_id   text        not null,
+  ref        text        not null,
+  phone      text        not null,
+  data       jsonb       not null,
+  created_at timestamptz not null default now(),
+  claimed_by text,
+  claimed_at timestamptz,
+  done       boolean     not null default false,
+  unique (pub_id, ref)
+);
+create index if not exists pinapos_web_orders_store on public.pinapos_web_orders (store_id, done, id);
+create index if not exists pinapos_web_orders_pub_time on public.pinapos_web_orders (pub_id, created_at);
+
+alter table public.pinapos_shops enable row level security;
+alter table public.pinapos_web_orders enable row level security;
+revoke all on public.pinapos_shops from anon, authenticated;
+revoke all on public.pinapos_web_orders from anon, authenticated;
+revoke all on sequence public.pinapos_web_orders_id_seq from anon, authenticated;
+
+-- Perangkat toko menerbitkan / memperbarui menu untuk link.
+create or replace function public.pinapos_shop_publish(p_store text, p_device text, p_pub text, p_open boolean, p_data jsonb)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare owner text;
+begin
+  if p_store is null or length(p_store) < 24 then raise exception 'kode toko tidak valid'; end if;
+  if not exists (select 1 from pinapos_devices where store_id = p_store and device_id = p_device) then raise exception 'KODE_TOKO_TIDAK_DITEMUKAN'; end if;
+  if p_pub is null or p_pub !~ '^[A-Za-z0-9]{12,32}$' then raise exception 'kode link tidak valid'; end if;
+  if jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 400000 then raise exception 'data menu terlalu besar'; end if;
+  select store_id into owner from pinapos_shops where pub_id = p_pub;
+  if owner is not null and owner <> p_store then raise exception 'kode link sudah dipakai toko lain'; end if;
+  insert into pinapos_shops (pub_id, store_id, open, data, updated_at) values (p_pub, p_store, coalesce(p_open, false), p_data, now())
+  on conflict (pub_id) do update set open = excluded.open, data = excluded.data, updated_at = now();
+end $$;
+
+-- Halaman pesan (publik): baca menu.
+create or replace function public.pinapos_shop_get(p_pub text)
+returns jsonb
+language sql security definer set search_path = public stable as $$
+  select s.data || jsonb_build_object('open', s.open, 'updated_at', s.updated_at) from pinapos_shops s where s.pub_id = p_pub;
+$$;
+
+-- Halaman pesan (publik): kirim pesanan. Dibatasi ukuran & jumlah supaya tidak disalahgunakan.
+create or replace function public.pinapos_order_submit(p_pub text, p_ref text, p_data jsonb)
+returns bigint
+language plpgsql security definer set search_path = public as $$
+declare st text; op boolean; ph text; nid bigint;
+begin
+  select store_id, open into st, op from pinapos_shops where pub_id = p_pub;
+  if st is null then raise exception 'TOKO_TIDAK_DITEMUKAN'; end if;
+  if not op then raise exception 'PEMESANAN_DITUTUP'; end if;
+  if p_ref is null or p_ref !~ '^[A-Za-z0-9_-]{12,48}$' then raise exception 'ref tidak valid'; end if;
+  if jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 12000 then raise exception 'data pesanan tidak valid'; end if;
+  if length(coalesce(p_data->>'name', '')) not between 1 and 60 then raise exception 'nama tidak valid'; end if;
+  ph := regexp_replace(coalesce(p_data->>'phone', ''), '\D', '', 'g');
+  if length(ph) not between 9 and 15 then raise exception 'nomor HP tidak valid'; end if;
+  if jsonb_typeof(p_data->'items') <> 'array' or jsonb_array_length(p_data->'items') not between 1 and 50 then raise exception 'menu pesanan tidak valid'; end if;
+  select id into nid from pinapos_web_orders where pub_id = p_pub and ref = p_ref;
+  if nid is not null then return nid; end if;   -- kirim ulang: tidak dobel
+  if (select count(*) from pinapos_web_orders where pub_id = p_pub and created_at > now() - interval '10 minutes') >= 60 then raise exception 'TERLALU_BANYAK'; end if;
+  if (select count(*) from pinapos_web_orders where pub_id = p_pub and phone = ph and created_at > now() - interval '10 minutes') >= 5 then raise exception 'TERLALU_BANYAK'; end if;
+  insert into pinapos_web_orders (pub_id, store_id, ref, phone, data) values (p_pub, st, p_ref, ph, p_data) returning id into nid;
+  return nid;
+end $$;
+
+-- Perangkat toko: ambil pesanan baru (satu perangkat saja yang mendapatkannya).
+create or replace function public.pinapos_order_claim(p_store text, p_device text, p_limit int default 50)
+returns table (id bigint, ref text, data jsonb, created_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from pinapos_devices d where d.store_id = p_store and d.device_id = p_device) then raise exception 'KODE_TOKO_TIDAK_DITEMUKAN'; end if;
+  return query
+    update pinapos_web_orders w set claimed_by = p_device, claimed_at = now()
+    where w.id in (
+      select x.id from pinapos_web_orders x
+      where x.store_id = p_store and not x.done
+        and (x.claimed_by is null or x.claimed_by = p_device or x.claimed_at < now() - interval '15 minutes')
+      order by x.id limit least(greatest(coalesce(p_limit, 50), 1), 100)
+      for update skip locked)
+    returning w.id, w.ref, w.data, w.created_at;
+end $$;
+
+-- Perangkat toko: tandai pesanan sudah masuk ke aplikasi.
+create or replace function public.pinapos_order_ack(p_store text, p_device text, p_ids bigint[])
+returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not exists (select 1 from pinapos_devices where store_id = p_store and device_id = p_device) then raise exception 'KODE_TOKO_TIDAK_DITEMUKAN'; end if;
+  update pinapos_web_orders set done = true where store_id = p_store and id = any(p_ids);
+  get diagnostics n = row_count;
+  -- data pelanggan tidak disimpan lama di Supabase: pesanan yang sudah masuk dihapus setelah 30 hari
+  delete from pinapos_web_orders where store_id = p_store and done and created_at < now() - interval '30 days';
+  return n;
+end $$;
+
+revoke all on function public.pinapos_shop_publish(text, text, text, boolean, jsonb) from public;
+revoke all on function public.pinapos_shop_get(text) from public;
+revoke all on function public.pinapos_order_submit(text, text, jsonb) from public;
+revoke all on function public.pinapos_order_claim(text, text, int) from public;
+revoke all on function public.pinapos_order_ack(text, text, bigint[]) from public;
+grant execute on function public.pinapos_shop_publish(text, text, text, boolean, jsonb) to anon, authenticated;
+grant execute on function public.pinapos_shop_get(text) to anon, authenticated;
+grant execute on function public.pinapos_order_submit(text, text, jsonb) to anon, authenticated;
+grant execute on function public.pinapos_order_claim(text, text, int) to anon, authenticated;
+grant execute on function public.pinapos_order_ack(text, text, bigint[]) to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Versi database. Aplikasi membandingkannya dengan DB_VERSION di kasirku/index.html;
+-- bila lebih kecil, muncul tombol "Perbarui database". Naikkan angkanya tiap file ini berubah.
+-- ---------------------------------------------------------------------
+create or replace function public.pinapos_schema_version()
+returns int language sql immutable as $$ select 2 $$;
+revoke all on function public.pinapos_schema_version() from public;
+grant execute on function public.pinapos_schema_version() to anon, authenticated;
+
+notify pgrst, 'reload schema';
+</script><!--/SQL-->
 </body>
 </html>
