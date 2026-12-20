@@ -1,4 +1,4 @@
 {
-  "version": "1.5.1",
-  "notes": "Tombol Perbarui database: SQL Supabase sudah ada di aplikasi, tinggal salin, buka SQL Editor, dan Run · Link pesan langsung menawarkan pembaruan bila database Supabase masih versi lama"
+  "version": "1.5.2",
+  "notes": "Halaman login: logo dan tulisan Selamat datang rata tengah"
 }
