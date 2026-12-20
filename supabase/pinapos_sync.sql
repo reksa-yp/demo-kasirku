@@ -253,4 +253,13 @@ grant execute on function public.pinapos_order_submit(text, text, jsonb) to anon
 grant execute on function public.pinapos_order_claim(text, text, int) to anon, authenticated;
 grant execute on function public.pinapos_order_ack(text, text, bigint[]) to anon, authenticated;
 
+-- ---------------------------------------------------------------------
+-- Versi database. Aplikasi membandingkannya dengan DB_VERSION di kasirku/index.html;
+-- bila lebih kecil, muncul tombol "Perbarui database". Naikkan angkanya tiap file ini berubah.
+-- ---------------------------------------------------------------------
+create or replace function public.pinapos_schema_version()
+returns int language sql immutable as $$ select 2 $$;
+revoke all on function public.pinapos_schema_version() from public;
+grant execute on function public.pinapos_schema_version() to anon, authenticated;
+
 notify pgrst, 'reload schema';

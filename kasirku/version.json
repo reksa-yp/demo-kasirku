@@ -1,4 +1,4 @@
 {
-  "version": "1.5.0",
-  "notes": "Pesan lewat link: pelanggan memesan sendiri dari link, pesanan masuk otomatis ke menu Pesanan · Atur ongkir per pesanan (tambah ongkir atau tanpa ongkir) oleh kasir admin maupun kasir · Catatan per menu ikut tampil di detail pesanan"
+  "version": "1.5.1",
+  "notes": "Tombol Perbarui database: SQL Supabase sudah ada di aplikasi, tinggal salin, buka SQL Editor, dan Run · Link pesan langsung menawarkan pembaruan bila database Supabase masih versi lama"
 }
