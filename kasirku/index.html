@@ -552,8 +552,8 @@ input[type=text],input[type=password],input[type=number],input[type=email],input
 .login-hero li:nth-child(2) i{ background:var(--accent-2); } .login-hero li:nth-child(3) i{ background:#c4b5fd; }
 .login-hero li span{ color:#b9d6cc; } .login-hero li b{ display:block; color:#fff; }
 .login-card{ width:auto; padding:34px 32px 28px; border:0; border-radius:0; box-shadow:none; }
-.login-brand{ align-items:flex-start; text-align:left; }
-.login-brand h1{ font-size:24px; font-weight:800; } .login-brand img{ margin:0; }
+.login-brand{ align-items:center; text-align:center; }
+.login-brand h1{ font-size:24px; font-weight:800; } .login-brand img{ margin:0 auto; }
 .login-card #lgo{ min-height:50px !important; font-size:16px; border-radius:12px; }
 .hint{ border-radius:12px; background:color-mix(in srgb,var(--brand-soft) 50%,var(--surface-2)); }
 @media (max-width:760px){
@@ -6312,12 +6312,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.1';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.2';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.2', d: '2026-12-20', items: ["Halaman login: logo dan tulisan Selamat datang rata tengah"] },
   { v: '1.5.1', d: '2026-12-20', items: ["Tombol Perbarui database: SQL Supabase sudah ada di aplikasi, tinggal salin, buka SQL Editor, dan Run", "Link pesan langsung menawarkan pembaruan bila database Supabase masih versi lama"] },
   { v: '1.5.0', d: '2026-12-20', items: ["Pesan lewat link: pelanggan memesan sendiri dari link, pesanan masuk otomatis ke menu Pesanan", "Atur ongkir per pesanan (tambah ongkir atau tanpa ongkir) oleh kasir admin maupun kasir", "Catatan per menu ikut tampil di detail pesanan"] },
 ];
