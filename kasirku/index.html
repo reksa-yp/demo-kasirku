@@ -699,7 +699,7 @@ button,a,label,input,select,textarea{ touch-action:manipulation; }
 @media (max-width:820px){
   /* ---- tabel menjadi kartu (tanpa gulir ke samping) ---- */
   .tscroll{ overflow:visible; }
-  .scroll-y{ max-height:none; }
+  .scroll-y{ max-height:none !important; }   /* juga mengalahkan max-height inline, supaya kartu tidak menumpuk */
   table.t,.t tbody,.t tfoot{ display:block; width:100%; }
   .t thead{ display:none; }
   .t tr{ position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:12px 14px; border-bottom:1px solid var(--line); }
@@ -2295,6 +2295,7 @@ function createSync_(ctx) {
     if (!/^[A-Za-z0-9]{24,64}$/.test(store)) { return fail('Kode toko tidak valid.'); }
     if (running) { return fail('Sinkronisasi sedang berjalan. Coba lagi sebentar.'); }
     var m = meta(), cfg = { url: url, key: key, store: store };
+    if (!create) { m.dev = 'd' + rand_(10); m.ctr = 0; }   // gabung = perangkat baru, supaya data yang dulu dikirim perangkat ini ikut ditarik
     running = true; notify(false);
     var tag = '';
     return call(cfg, 'pinapos_register', { p_store: store, p_device: m.dev, p_label: String(opts.label || ''), p_create: create }).then(function (t) {
@@ -6325,12 +6326,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.7';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.8';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.8', d: '2026-12-23', items: ["Laporan tidak lagi menumpuk di HP", "Gambar masuk Galeri dan backup masuk Download di Android 9 ke bawah", "Sambung ulang Supabase tidak lagi mengosongkan data"] },
   { v: '1.5.7', d: '2026-12-22', items: ["Tampilan Laporan tidak lagi menumpuk saat digulir di beberapa HP Android"] },
   { v: '1.5.6', d: '2026-12-21', items: ["Versi Google Play: kotak kode sambung di Sinkron kini bisa diisi"] },
   { v: '1.5.5', d: '2026-12-20', items: ["Versi Google Play: Sinkron & Link Pesan bisa dibuka sekali per toko lewat Google Play"] },

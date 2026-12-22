@@ -18,6 +18,7 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -212,6 +213,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Android 9 ke bawah: folder umum (Galeri/Download) perlu izin penyimpanan. Android 10+ langsung jalan. */
+    private static final int STORE_REQUEST = 7301;
+    private Runnable storeOk, storeDenied;
+
+    private void withStorage(final Runnable ok, final Runnable denied) {
+        if (Build.VERSION.SDK_INT >= 29
+                || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            ok.run();
+            return;
+        }
+        runOnUiThread(() -> {
+            storeOk = ok;
+            storeDenied = denied;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, STORE_REQUEST);
+        });
+    }
+
+    /** Android 9 ke bawah: tulis ke folder umum lalu daftarkan supaya muncul di Galeri / pengelola file. */
+    @SuppressWarnings("deprecation")
+    private void writePublic(String type, String name, String mime, byte[] bytes) throws java.io.IOException {
+        File dir = new File(Environment.getExternalStoragePublicDirectory(type), BuildConfig.APP_NAME);
+        if (!dir.exists() && !dir.mkdirs()) { throw new java.io.IOException("Folder tidak dapat dibuat"); }
+        File f = new File(dir, new File(name).getName());
+        try (FileOutputStream os = new FileOutputStream(f)) { os.write(bytes); }
+        MediaScannerConnection.scanFile(this, new String[]{f.getAbsolutePath()}, new String[]{mime}, null);
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -219,6 +247,12 @@ public class MainActivity extends Activity {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (granted) { camRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); } else { camRequest.deny(); }
             camRequest = null;
+        }
+        if (requestCode == STORE_REQUEST) {
+            Runnable next = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED ? storeOk : storeDenied;
+            storeOk = null;
+            storeDenied = null;
+            if (next != null) { new Thread(next).start(); }
         }
         if (requestCode == BT_REQUEST) {
             final boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
@@ -443,6 +477,10 @@ public class MainActivity extends Activity {
         /** Simpan file (mis. backup .json) ke folder Download. */
         @JavascriptInterface
         public void saveFile(final String name, final String mime, final String data) {
+            withStorage(() -> doSaveFile(name, mime, data), () -> notifySaved(false, "Izin penyimpanan ditolak. Aktifkan di Setelan HP > Aplikasi > " + BuildConfig.APP_NAME + " > Izin."));
+        }
+
+        private void doSaveFile(final String name, final String mime, final String data) {
             try {
                 byte[] bytes = data.getBytes(StandardCharsets.UTF_8);
                 String where;
@@ -460,12 +498,8 @@ public class MainActivity extends Activity {
                     }
                     where = "Download/" + BuildConfig.APP_NAME + "/" + name;
                 } else {
-                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                    File f = new File(dir, name);
-                    try (FileOutputStream os = new FileOutputStream(f)) {
-                        os.write(bytes);
-                    }
-                    where = f.getAbsolutePath();
+                    writePublic(Environment.DIRECTORY_DOWNLOADS, name, mime, bytes);
+                    where = "Download/" + BuildConfig.APP_NAME + "/" + name;
                 }
                 notifySaved(true, where);
             } catch (Exception e) {
@@ -476,6 +510,10 @@ public class MainActivity extends Activity {
         /** Simpan gambar PNG (base64) ke galeri: Pictures/<nama aplikasi>. Hasil lewat window.ksrImage. */
         @JavascriptInterface
         public void saveImage(final String name, final String base64) {
+            withStorage(() -> doSaveImage(name, base64), () -> notifyImage(false, "Izin penyimpanan ditolak. Aktifkan di Setelan HP > Aplikasi > " + BuildConfig.APP_NAME + " > Izin."));
+        }
+
+        private void doSaveImage(final String name, final String base64) {
             try {
                 byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
                 String where;
@@ -493,12 +531,8 @@ public class MainActivity extends Activity {
                     }
                     where = "Galeri, album " + BuildConfig.APP_NAME;
                 } else {
-                    File dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-                    File f = new File(dir, name);
-                    try (FileOutputStream os = new FileOutputStream(f)) {
-                        os.write(bytes);
-                    }
-                    where = f.getAbsolutePath();
+                    writePublic(Environment.DIRECTORY_PICTURES, name, "image/png", bytes);
+                    where = "Galeri, album " + BuildConfig.APP_NAME;
                 }
                 notifyImage(true, where);
             } catch (Exception e) {

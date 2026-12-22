@@ -1,4 +1,4 @@
 {
-  "version": "1.5.7",
-  "notes": "Tampilan Laporan tidak lagi menumpuk saat digulir di beberapa HP Android"
+  "version": "1.5.8",
+  "notes": "Laporan tidak lagi menumpuk di HP · Gambar masuk Galeri dan backup masuk Download di Android 9 ke bawah · Sambung ulang Supabase tidak lagi mengosongkan data"
 }
