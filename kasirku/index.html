@@ -144,6 +144,17 @@ input[type=checkbox]{ width:18px; height:18px; accent-color:var(--brand); vertic
 .net-state b{ display:block; font-size:16px; } .net-state small{ color:var(--muted); }
 .demo-note button{ margin-left:10px; padding:3px 12px; font-size:13px; font-weight:700; border-radius:999px; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
 .demo-note button[aria-pressed=true]{ color:#0b1424; background:#fbbf24; border-color:#fbbf24; }
+.tour-dots{ display:flex; gap:6px; justify-content:center; margin-top:6px; }
+.tour-dots i{ width:8px; height:8px; border-radius:50%; background:var(--line); }
+.tour-dots i.on{ width:22px; border-radius:4px; background:var(--brand); }
+.best-top{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.best-pod{ display:flex; flex-direction:column; gap:4px; padding:14px; min-width:0; }
+.best-pod b{ font-size:15px; line-height:1.3; overflow-wrap:anywhere; }
+.best-pod .muted{ font-size:13px; }
+.best-medal{ font-size:26px; line-height:1; }
+.best-bar{ height:5px; border-radius:3px; background:var(--line); margin-top:6px; overflow:hidden; }
+.best-bar i{ display:block; height:100%; background:var(--brand); border-radius:3px; }
+@media (max-width:640px){ .best-top{ grid-template-columns:1fr; } .best-pod{ flex-direction:row; align-items:center; flex-wrap:wrap; gap:4px 10px; } }
 .pwd-banner{ display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; padding:8px 12px; font-size:14px; color:var(--warn); background:var(--warn-bg); }
 
 /* ---------- halaman admin ---------- */
@@ -3726,6 +3737,8 @@ const IC = {
   kasir: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.5a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 8H6.2"/>',
   riwayat: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   dashboard: '<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>',
+  terlaris: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 6h3a3 3 0 0 1-3 4M7 6H4a3 3 0 0 0 3 4"/>',
+  saran: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10h6M9 13.5h4"/>',
   produk: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   pesanan: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
   pelanggan: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/>',
@@ -3738,12 +3751,14 @@ const NAV = [
   { id: 'riwayat', label: 'Riwayat', g: 'Transaksi', roles: ['admin', 'kasir'] },
   { id: 'pesanan', label: 'Pesanan', g: 'Transaksi', roles: ['admin', 'kasir'], local: true },
   { id: 'dashboard', label: 'Dashboard', g: 'Laporan', roles: ['admin'] },
+  { id: 'terlaris', label: 'Produk Terlaris', g: 'Laporan', roles: ['admin'] },
   { id: 'pengeluaran', label: 'Pengeluaran', g: 'Laporan', roles: ['admin', 'kasir'] },
   { id: 'modal', label: 'Modal Produksi', g: 'Laporan', roles: ['admin'], prod: true },
   { id: 'produk', label: 'Produk', g: 'Kelola', roles: ['admin'] },
   { id: 'pelanggan', label: 'Pelanggan', g: 'Kelola', roles: ['admin'] },
   { id: 'pengguna', label: 'Pengguna', g: 'Kelola', roles: ['admin'] },
   { id: 'pengaturan', label: 'Pengaturan', g: 'Kelola', roles: ['admin'] },
+  { id: 'saran', label: 'Kotak Saran', g: 'Lainnya', roles: ['admin', 'kasir'] },
   { id: 'support', label: 'Hubungi & Support Developer', g: 'Lainnya', roles: ['admin', 'kasir'] }
 ];
 
@@ -3835,6 +3850,7 @@ function showLogin(msg) {
   };
   $$('.hint button').forEach(b => b.onclick = () => { $('#lu').value = b.dataset.u; $('#lp').value = b.dataset.p; $('#lgo').focus(); });
   $('#lu').focus();
+  setTimeout(showDefaultAccountPopup, 450);   // pemasangan baru: popup akun bawaan
 }
 let authBusy = false;
 function authLost(msg) { if (authBusy || $('#login').hidden === false) { return; } authBusy = true; setTimeout(() => { authBusy = false; }, 500); showLogin(msg || 'Sesi berakhir. Silakan masuk kembali.'); }
@@ -3852,6 +3868,7 @@ async function enter() {
   Object.keys(S.sel).forEach(k => S.sel[k].clear());
   renderShell(); go(location.hash === '#kasir' || S.user.role !== 'admin' || !NET.online ? 'kasir' : 'dashboard');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
+  setTimeout(() => showTour(false), 500);   // panduan pengguna baru (sekali, admin)
   setTimeout(showSupportWelcome, 600);
   setTimeout(showWhatsNew, 1800);   // setelah diperbarui: tunjukkan apa yang baru (menunggu bila ada dialog lain)
 }
@@ -5326,7 +5343,7 @@ Object.assign(ACT, {
   preset(t) {
     const R = S[t.dataset.scope], p = t.dataset.p; R.preset = p;
     const r = presetRange(p); if (r) { R.from = r[0]; R.to = r[1]; }
-    ({ cost: viewModal, exp: viewPengeluaran }[t.dataset.scope] || viewDashboard)();
+    ({ cost: viewModal, exp: viewPengeluaran, best: viewTerlaris }[t.dataset.scope] || viewDashboard)();
     if (p === 'custom') { const f = $('#' + t.dataset.scope + 'F'); if (f) { f.focus(); } }
   },
   dashType(t) { S.dash.type = t.dataset.t; $$('[data-act=dashType]').forEach(b => b.setAttribute('aria-pressed', b === t)); drawDashItems(); },
@@ -5337,7 +5354,7 @@ Object.assign(CHG, {
     const R = S[t.dataset.scope], f = $('#' + t.dataset.scope + 'F').value, to = $('#' + t.dataset.scope + 'T').value;
     if (!f || !to) { return; }
     R.from = f <= to ? f : to; R.to = f <= to ? to : f; R.preset = 'custom';
-    ({ cost: viewModal, exp: viewPengeluaran }[t.dataset.scope] || viewDashboard)();
+    ({ cost: viewModal, exp: viewPengeluaran, best: viewTerlaris }[t.dataset.scope] || viewDashboard)();
   }
 });
 Object.assign(INP, { dashQ(t) { S.dash.q = t.value; drawDashItems(); } });
@@ -6326,12 +6343,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.9';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.12';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.12', d: '2026-12-23', items: ["Popup akun bawaan saat login, panduan awal untuk pengguna baru, menu Produk Terlaris dengan saran restok, dan Kotak Saran untuk kirim saran atau laporkan masalah"] },
   { v: '1.5.9', d: '2026-12-23', items: ["Versi Google Play: banner iklan kecil di atas (bukan di pembayaran/struk), video bebas iklan 24 jam, dukungan 25rb = bebas iklan 1 bulan, 50rb = 3 bulan, pembeli Sinkron bebas iklan selamanya"] },
   { v: '1.5.8', d: '2026-12-23', items: ["Laporan tidak lagi menumpuk di HP", "Gambar masuk Galeri dan backup masuk Download di Android 9 ke bawah", "Sambung ulang Supabase tidak lagi mengosongkan data"] },
   { v: '1.5.7', d: '2026-12-22', items: ["Tampilan Laporan tidak lagi menumpuk saat digulir di beberapa HP Android"] },
@@ -6815,6 +6833,7 @@ function viewSupport() {
 '<div id="supLatestRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi terbaru</span><span id="supLatest">memeriksa…</span></div>' +
 '<div id="supCountRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Diunduh</span><span id="supCount">memeriksa…</span></div>' +
 '<p class="muted" id="supNote" style="margin:10px 0 0;font-size:13px"></p>' +
+'<div class="actions" style="margin:12px 0 0;flex-wrap:wrap">' + (S.user && S.user.role === 'admin' ? '<button type="button" class="btn btn-sm" data-act="tour">Panduan awal</button>' : '') + '<button type="button" class="btn btn-sm" data-act="nav" data-v="saran">Kotak saran / laporkan masalah</button></div>' +
 '<p style="margin:10px 0 0;font-size:13px"><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700">Kebijakan privasi</a></p>' +
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaPos · Support UMKM · Powered by ASKER</p></div></div>';
   loadAppStats(); drawAdCard();
@@ -6890,12 +6909,194 @@ Object.assign(ACT, {
   async devCopy() { try { await navigator.clipboard.writeText(DEV_WA); toast('Nomor disalin.', 'ok'); } catch (e) { window.prompt('Salin nomor ini:', DEV_WA); } }
 });
 
+/* =====================================================================
+   PANDUAN PENGGUNA BARU (tur awal) — muncul sekali untuk admin di perangkat ini; bisa dibuka lagi dari Support
+   ===================================================================== */
+const TOUR_KEY = 'ksr_tour_done';
+const TOUR_STEPS = [
+  { t: 'Selamat datang di PinaPos 👋', b: 'Panduan singkat ini membantu Anda menyiapkan toko dalam beberapa menit. Anda bisa melewatinya dan membukanya lagi kapan saja dari <b>Menu → Hubungi & Support → Panduan awal</b>.' },
+  { t: '1. Hapus data contoh', b: 'PinaPos berisi <b>produk & transaksi contoh</b> agar Anda bisa mencoba. Sebelum dipakai jualan, hapus dulu lewat <b>menu akun (kanan atas) → Kosongkan data</b>. Akun dan pengaturan toko tetap aman bila kotak "Hapus juga akun" tidak dicentang.', a: 'Kosongkan data contoh', go: () => wipeBox(), demo: true },
+  { t: '2. Atur identitas toko', b: 'Isi <b>nama usaha, alamat, nomor telepon/WhatsApp, dan logo</b> di Pengaturan. Data ini tampil di struk, invoice, dan gambar menu untuk Status WhatsApp.', a: 'Buka Pengaturan', go: () => go('pengaturan') },
+  { t: '3. Tambahkan produk', b: 'Masukkan barang dan jasa yang Anda jual beserta <b>harga, kategori, dan stok</b>. Bisa satu per satu atau import dari file Excel/CSV.', a: 'Buka Produk', go: () => go('produk') },
+  { t: '4. Ganti password admin', b: 'Akun bawaan memakai password <b>admin123</b>. Ganti segera agar kasir lain tidak bisa membuka laporan dan pengaturan. Buat juga akun <b>Kasir</b> di menu Pengguna untuk karyawan.', a: 'Ganti password', go: () => changePassword() },
+  { t: '5. Printer & struk', b: 'Struk bisa dicetak ke <b>printer thermal Bluetooth 58 mm</b> atau dikirim ke WhatsApp pelanggan. Atur ukuran kertas dan catatan kaki struk di <b>Pengaturan → Kasir & struk</b>.' },
+  { t: 'Siap jualan! 🎉', b: 'Mulai transaksi dari menu <b>Kasir</b>. Pantau penjualan di <b>Laporan</b> dan barang paling laku di <b>Produk Terlaris</b>. Ada saran atau kendala? Kirim lewat <b>Kotak saran</b> di menu.' }
+];
+function showTour(force) {
+  if (!S.user || S.user.role !== 'admin') { return; }
+  if (!force && (store.get(TOUR_KEY) || modals.length)) { return; }
+  const steps = TOUR_STEPS.filter(s => !s.demo || IS_DEMO || BKSRC);
+  let i = 0;
+  const m = openModal({ title: '', body: '', foot: ' ', onClose: () => store.set(TOUR_KEY, '1') });
+  const done = () => { store.set(TOUR_KEY, '1'); m.close(); };
+  const draw = () => {
+    const s = steps[i], last = i === steps.length - 1;
+    const h = m.$('.modal-head h2') || m.$('h2'); if (h) { h.textContent = s.t; }
+    m.$('.modal-body').innerHTML = '<p style="margin:0 0 14px;line-height:1.65">' + s.b + '</p>' +
+      (s.a ? '<button type="button" class="btn" id="tourAct" style="margin-bottom:12px">' + esc(s.a) + '</button>' : '') +
+      '<div class="tour-dots" aria-label="Langkah ' + (i + 1) + ' dari ' + steps.length + '">' + steps.map((_, n) => '<i' + (n === i ? ' class="on"' : '') + '></i>').join('') + '</div>';
+    m.$('.modal-foot').innerHTML = (i === 0 ? '<button type="button" class="btn" id="tourSkip">Lewati</button>' : '<button type="button" class="btn" id="tourBack">Kembali</button>') +
+      '<button type="button" class="btn btn-primary" id="tourNext">' + (last ? 'Mulai memakai' : i === 0 ? 'Mulai panduan' : 'Lanjut') + '</button>';
+    const a = m.$('#tourAct'); if (a) { a.onclick = () => { store.set(TOUR_KEY, '1'); m.close(); setTimeout(s.go, 120); }; }
+    const sk = m.$('#tourSkip'); if (sk) { sk.onclick = done; }
+    const bk = m.$('#tourBack'); if (bk) { bk.onclick = () => { i--; draw(); }; }
+    m.$('#tourNext').onclick = () => { if (last) { done(); } else { i++; draw(); } };
+  };
+  draw();
+}
+/* Popup akun bawaan di layar login (pemasangan baru, sebelum pernah masuk dengan password sendiri) */
+function showDefaultAccountPopup() {
+  if (!(IS_LOCAL || DESKTOP || ANDROID) || store.get('ksr_used') || store.get('ksr_acc_seen') || modals.length || $('#login').hidden) { return; }
+  store.set('ksr_acc_seen', '1');
+  const m = openModal({
+    title: 'Akun bawaan PinaPos', focus: '#accFill',
+    body: '<p style="margin:0 0 12px;line-height:1.6">Untuk masuk pertama kali, gunakan akun admin bawaan:</p>' +
+      '<div style="display:grid;grid-template-columns:auto 1fr;gap:8px 14px;padding:14px;border:1px solid var(--line);border-radius:12px;margin:0 0 12px"><span class="muted">Username</span><b style="user-select:all">admin</b><span class="muted">Password</span><b style="user-select:all">admin123</b></div>' +
+      '<p class="muted" style="margin:0;line-height:1.6;font-size:14px">Setelah masuk, <b>segera ganti password</b> lewat menu akun di kanan atas, agar kasir lain tidak bisa membuka laporan dan pengaturan.</p>',
+    foot: '<button type="button" class="btn" data-close2>Tutup</button><button type="button" class="btn btn-primary" id="accFill">Isi otomatis</button>'
+  });
+  m.$('[data-close2]').onclick = () => m.close();
+  m.$('#accFill').onclick = () => { m.close(); const u = $('#lu'), p = $('#lp'); if (u && p) { u.value = 'admin'; p.value = 'admin123'; const b = $('#lgo'); if (b) { b.focus(); } } };
+}
+
+/* =====================================================================
+   PRODUK TERLARIS — peringkat barang paling laku + saran jumlah restok
+   ===================================================================== */
+S.best = { preset: '30', from: presetRange('30')[0], to: presetRange('30')[1], type: 'barang', sort: 'qty', days: 7, data: null };
+function viewTerlaris() {
+  $('#view').innerHTML = '<div class="page">' + pageHead('Produk Terlaris', 'Barang paling laku dan saran jumlah restok berdasarkan penjualan.') + rangeBar('best') + '<div id="bestBody"><div class="empty">Memuat data…</div></div></div>';
+  loadBest();
+}
+async function loadBest() {
+  const R = S.best;
+  try { R.data = await api('dashboard', { from: R.from, to: R.to }); drawBest(); }
+  catch (e) { if (e.code !== 'AUTH') { const b = $('#bestBody'); if (b) { b.innerHTML = '<div class="card err-card"><p class="muted">' + esc(e.message) + '</p><button class="btn btn-primary" data-act="bestReload">Coba lagi</button></div>'; } } }
+}
+function bestRows() {
+  const R = S.best, D = R.data, days = Math.max(1, diffDaysUi(D.range.from, D.range.to) + 1);
+  const pm = {}; (S.products || []).forEach(p => { pm[p.id] = p; });
+  return D.items.filter(i => (R.type === 'all' || i.type === R.type) && !(pm[i.product_id] && String(pm[i.product_id].sku || '').toUpperCase() === 'ONGKIR')).map(i => {
+    const p = pm[i.product_id] || null, per = i.qty / days, track = !!(p && p.track_stock && i.type !== 'jasa');
+    const stock = track ? Number(p.stock) || 0 : null;
+    const left = track && per > 0 ? stock / per : null;
+    const need = track ? Math.max(0, Math.ceil(per * R.days - stock)) : null;
+    return { id: i.product_id, name: i.name, type: i.type, qty: i.qty, sales: i.sales, per, track, stock, unit: (p && p.unit) || '', min: p ? Number(p.min_stock) || 0 : 0, left, need };
+  });
+}
+function drawBest() {
+  const body = $('#bestBody'); if (!body || !S.best.data) { return; }
+  const R = S.best, rows = bestRows();
+  const sorted = rows.slice().sort(R.sort === 'sales' ? (a, b) => b.sales - a.sales : R.sort === 'restock' ? (a, b) => (b.need || 0) - (a.need || 0) || (a.left === null ? 1e9 : a.left) - (b.left === null ? 1e9 : b.left) : (a, b) => b.qty - a.qty || b.sales - a.sales);
+  const max = Math.max.apply(null, sorted.map(r => R.sort === 'sales' ? r.sales : r.qty).concat([1]));
+  const urgent = rows.filter(r => r.track && r.need > 0).sort((a, b) => (a.left === null ? 1e9 : a.left) - (b.left === null ? 1e9 : b.left));
+  const top3 = rows.slice().sort((a, b) => b.qty - a.qty).slice(0, 3);
+  const medal = ['🥇', '🥈', '🥉'];
+  const leftTxt = r => !r.track ? '<span class="muted">—</span>' : r.left === null ? '<span class="muted">tidak terjual</span>' : r.left < 1 ? '<b class="down">&lt; 1 hari</b>' : '<b class="' + (r.left < R.days ? 'down' : '') + '">± ' + Math.floor(r.left) + ' hari</b>';
+  body.innerHTML =
+    (top3.length ? '<div class="best-top">' + top3.map((r, n) => '<div class="card best-pod"><span class="best-medal">' + medal[n] + '</span><b>' + esc(r.name) + '</b><span class="muted">' + int(r.qty) + ' terjual · ' + rp(r.sales) + '</span></div>').join('') + '</div>' : '') +
+    '<div class="card" style="margin-top:14px"><div class="card-head"><h2>Perlu restok</h2><span class="badge ' + (urgent.length ? 'warn' : 'ok') + '">' + urgent.length + '</span></div><div class="card-body">' +
+      '<div class="actions" style="margin:0 0 10px;align-items:center;flex-wrap:wrap"><span class="muted">Stok untuk</span>' + [3, 7, 14, 30].map(d => '<button type="button" class="chip" data-act="bestDays" data-d="' + d + '" aria-pressed="' + (R.days === d) + '">' + d + ' hari</button>').join('') + '</div>' +
+      (urgent.length ? '<div class="tscroll"><table class="t"><thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Cukup</th><th class="num">Saran restok</th></tr></thead><tbody>' +
+        urgent.slice(0, 15).map(r => '<tr><td>' + esc(r.name) + '<br><small class="muted">± ' + fmtPer(r.per) + ' ' + esc(r.unit || '') + '/hari</small></td><td class="num">' + int(r.stock) + '</td><td class="num">' + leftTxt(r) + '</td><td class="num"><b>+' + int(r.need) + '</b> <small class="muted">' + esc(r.unit || '') + '</small></td></tr>').join('') +
+        '</tbody></table></div>' : '<div class="empty">Stok semua barang terlaris cukup untuk ' + R.days + ' hari ke depan.</div>') +
+      '<p class="muted" style="margin:10px 0 0;font-size:12px">Saran restok = rata-rata terjual per hari selama periode × ' + R.days + ' hari − stok sekarang. Hanya barang yang stoknya dicatat.</p></div></div>' +
+    '<div class="card" style="margin-top:14px"><div class="card-head"><h2>Peringkat</h2><div class="actions">' +
+      '<div class="seg" role="group" aria-label="Jenis">' + [['barang', 'Barang'], ['jasa', 'Jasa'], ['all', 'Semua']].map(x => '<button type="button" data-act="bestType" data-t="' + x[0] + '" aria-pressed="' + (R.type === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<div class="seg" role="group" aria-label="Urutkan">' + [['qty', 'Terjual'], ['sales', 'Nilai'], ['restock', 'Restok']].map(x => '<button type="button" data-act="bestSort" data-s="' + x[0] + '" aria-pressed="' + (R.sort === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div></div>' +
+      (sorted.length ? '<div class="tscroll scroll-y" style="max-height:520px"><table class="t best-t"><thead><tr><th>#</th><th>Nama</th><th class="num">Terjual</th><th class="num hide-sm">Nilai jual</th><th class="num">Stok</th><th class="num hide-sm">Cukup</th></tr></thead><tbody>' +
+        sorted.map((r, n) => '<tr><td>' + (n < 3 && R.sort !== 'restock' ? medal[n] : n + 1) + '</td><td>' + esc(r.name) + '<div class="best-bar"><i style="width:' + ((R.sort === 'sales' ? r.sales : r.qty) / max * 100).toFixed(1) + '%"></i></div></td><td class="num"><b>' + int(r.qty) + '</b></td><td class="num hide-sm">' + rp(r.sales) + '</td><td class="num">' + (r.track ? int(r.stock) : '<span class="muted">—</span>') + '</td><td class="num hide-sm">' + leftTxt(r) + '</td></tr>').join('') +
+        '</tbody></table></div>' : '<div class="empty"><strong>Belum ada data</strong>Belum ada penjualan pada periode ini.</div>') +
+    '</div>';
+}
+const fmtPer = v => v >= 10 ? int(Math.round(v)) : v.toFixed(1).replace('.', ',');
+function diffDaysUi(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+Object.assign(ACT, {
+  bestReload() { loadBest(); },
+  bestType(t) { S.best.type = t.dataset.t; drawBest(); },
+  bestSort(t) { S.best.sort = t.dataset.s; drawBest(); },
+  bestDays(t) { S.best.days = Number(t.dataset.d) || 7; drawBest(); },
+  tour() { $('#menu').hidden = true; showTour(true); }
+});
+
+/* =====================================================================
+   KOTAK SARAN & LAPORKAN MASALAH — dikirim ke Google Form (jawaban tersimpan di Google Sheets developer).
+   Bila formulir belum diatur atau sedang offline: disimpan di antrean lalu dikirim otomatis, atau lewat WhatsApp.
+   ===================================================================== */
+const FEEDBACK_FORM = {
+  url: '',          // contoh: 'https://docs.google.com/forms/d/e/1FAIpQL.../formResponse'
+  type: '',         // contoh: 'entry.111111111'  (Jenis)
+  message: '',      // 'entry.222222222'  (Pesan)
+  contact: '',      // 'entry.333333333'  (Kontak)
+  info: ''          // 'entry.444444444'  (Info aplikasi & perangkat)
+};
+const FB_QUEUE_KEY = 'ksr_fb_queue';
+const fbReady = () => /^https:\/\/docs\.google\.com\/forms\/d\/e\/[A-Za-z0-9_-]+\/formResponse$/.test(FEEDBACK_FORM.url) && FEEDBACK_FORM.type && FEEDBACK_FORM.message;
+function fbInfo() {
+  const plat = PLAY ? 'Android (Google Play)' : ANDROID ? 'Android (APK)' : DESKTOP ? 'Desktop' : IS_DEMO ? 'Web demo' : 'Web';
+  return 'PinaPos ' + APP_UI_VERSION + ' · ' + plat + ' · layar ' + screen.width + 'x' + screen.height + ' · ' + (navigator.userAgent || '').replace(/\s+/g, ' ').slice(0, 160) + ' · ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+}
+async function fbSend(it) {
+  const fd = new FormData();
+  fd.append(FEEDBACK_FORM.type, it.type); fd.append(FEEDBACK_FORM.message, it.message);
+  if (FEEDBACK_FORM.contact) { fd.append(FEEDBACK_FORM.contact, it.contact || '-'); }
+  if (FEEDBACK_FORM.info) { fd.append(FEEDBACK_FORM.info, it.info || '-'); }
+  await fetch(FEEDBACK_FORM.url, { method: 'POST', mode: 'no-cors', body: fd });   // Google Form tidak mengirim balasan CORS; berhasil terkirim bila tidak ada error jaringan
+}
+function fbQueue() { try { return JSON.parse(store.get(FB_QUEUE_KEY) || '[]'); } catch (e) { return []; } }
+async function fbFlush() {
+  if (!fbReady() || !navigator.onLine) { return; }
+  const q = fbQueue(); if (!q.length) { return; }
+  const rest = [];
+  for (const it of q) { try { await fbSend(it); } catch (e) { rest.push(it); } }
+  if (rest.length) { store.set(FB_QUEUE_KEY, JSON.stringify(rest)); } else { store.del(FB_QUEUE_KEY); }
+}
+window.addEventListener('online', () => setTimeout(fbFlush, 2000));
+setTimeout(fbFlush, 8000);
+function viewSaran() {
+  const pend = fbQueue().length;
+  $('#view').innerHTML = '<div class="page">' + pageHead('Kotak Saran', 'Kirim saran fitur atau laporkan masalah langsung ke developer PinaPos.') +
+    '<div class="stack" style="max-width:640px"><div class="card"><div class="card-body">' +
+      '<div class="field"><span class="field-label">Jenis</span><div class="seg" role="group" id="fbType">' + [['Saran fitur', '💡 Saran fitur'], ['Laporkan masalah', '🐞 Laporkan masalah'], ['Lainnya', 'Lainnya']].map((x, n) => '<button type="button" data-v="' + x[0] + '" aria-pressed="' + (n === 0) + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      '<label class="field"><span>Pesan *</span><textarea id="fbMsg" rows="6" maxlength="2000" placeholder="Ceritakan saran Anda, atau masalah yang terjadi: di layar mana, apa yang Anda tekan, dan apa yang muncul."></textarea></label>' +
+      '<label class="field"><span>Kontak (opsional)</span><input id="fbContact" type="text" maxlength="100" placeholder="Nomor WhatsApp atau email, bila ingin dibalas"></label>' +
+      '<label class="check"><input type="checkbox" id="fbInfo" checked><span>Sertakan info aplikasi & perangkat (versi PinaPos, jenis HP, ukuran layar) agar masalah lebih mudah dicek</span></label>' +
+      '<div class="form-error" id="fbErr" hidden></div>' +
+      '<div class="actions" style="margin-top:14px"><button type="button" class="btn btn-primary" data-act="fbSubmit">Kirim</button>' + (fbReady() ? '' : '<span class="muted" style="font-size:13px">Pesan dikirim lewat WhatsApp developer.</span>') + '</div>' +
+      (pend ? '<p class="muted" style="margin:12px 0 0;font-size:13px">' + pend + ' pesan menunggu dikirim saat online.</p>' : '') +
+      '<p class="muted" style="margin:12px 0 0;font-size:12px;line-height:1.5">Data toko (produk, transaksi, pelanggan) tidak ikut dikirim. Lihat <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="color:var(--brand)">kebijakan privasi</a>.</p>' +
+    '</div></div></div></div>';
+  $$('#fbType button').forEach(b => b.onclick = () => $$('#fbType button').forEach(x => x.setAttribute('aria-pressed', x === b)));
+}
+Object.assign(ACT, {
+  async fbSubmit(btn) {
+    const err = $('#fbErr'); err.hidden = true;
+    const it = { type: ($('#fbType [aria-pressed="true"]') || {}).dataset.v || 'Saran fitur', message: $('#fbMsg').value.trim(), contact: $('#fbContact').value.trim(), info: $('#fbInfo').checked ? fbInfo() : '' };
+    if (it.message.length < 5) { err.textContent = 'Tulis pesan minimal 5 huruf.'; err.hidden = false; $('#fbMsg').focus(); return; }
+    if (!fbReady()) {
+      const txt = '[' + it.type + '] PinaPos\n\n' + it.message + (it.contact ? '\n\nKontak: ' + it.contact : '') + (it.info ? '\n\n' + it.info : '');
+      const url = 'https://wa.me/' + DEV_WA.replace(/\D/g, '').replace(/^0/, '62') + '?text=' + encodeURIComponent(txt);
+      if (ANDROID && typeof ANDROID.openExternal === 'function') { ANDROID.openExternal(url); } else { window.open(url, '_blank', 'noopener'); }
+      return;
+    }
+    btn.disabled = true; btn.textContent = 'Mengirim…';
+    try {
+      if (!navigator.onLine) { throw new Error('offline'); }
+      await fbSend(it);
+      toast('Terima kasih! Pesan Anda sudah terkirim ke developer.', 'ok'); viewSaran();
+    } catch (e) {
+      const q = fbQueue(); q.push(it); store.set(FB_QUEUE_KEY, JSON.stringify(q.slice(-20)));
+      toast('Sedang offline. Pesan disimpan dan dikirim otomatis saat online.', ''); viewSaran();
+    }
+  }
+});
+
 /* ---------- daftar layar ---------- */
 Object.assign(VIEWS, {
   kasir() { viewKasir(); if (catalogStale) { catalogStale = false; refreshCatalog(true); } },
   support: viewSupport, pesanan: viewPesanan,
   dashboard: viewDashboard, riwayat: viewRiwayat, produk: viewProduk, pelanggan: viewPelanggan,
-  pengguna: viewPengguna, pengaturan: viewPengaturan, modal: viewModal, pengeluaran: viewPengeluaran
+  pengguna: viewPengguna, pengaturan: viewPengaturan, modal: viewModal, pengeluaran: viewPengeluaran,
+  terlaris: viewTerlaris, saran: viewSaran
 });
 
 /* versi Play: cek pembelian "Sinkron & Link Pesan" di akun Google ini (diam-diam, hasil lewat window.ksrUnlock) */

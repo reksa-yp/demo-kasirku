@@ -1,4 +1,4 @@
 {
-  "version": "1.5.9",
-  "notes": "Versi Google Play: banner iklan kecil di atas (bukan di pembayaran/struk), video bebas iklan 24 jam, dukungan 25rb = bebas iklan 1 bulan, 50rb = 3 bulan, pembeli Sinkron bebas iklan selamanya"
+  "version": "1.5.12",
+  "notes": "Popup akun bawaan saat login, panduan awal untuk pengguna baru, menu Produk Terlaris dengan saran restok, dan Kotak Saran untuk kirim saran atau laporkan masalah"
 }
