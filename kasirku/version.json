@@ -1,4 +1,4 @@
 {
-  "version": "1.5.12",
-  "notes": "Popup akun bawaan saat login, panduan awal untuk pengguna baru, menu Produk Terlaris dengan saran restok, dan Kotak Saran untuk kirim saran atau laporkan masalah"
+  "version": "1.5.13",
+  "notes": "Kotak Saran kini langsung terkirim ke developer (Google Form), tidak lewat WhatsApp"
 }
