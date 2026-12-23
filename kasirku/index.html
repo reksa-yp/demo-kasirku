@@ -144,6 +144,17 @@ input[type=checkbox]{ width:18px; height:18px; accent-color:var(--brand); vertic
 .net-state b{ display:block; font-size:16px; } .net-state small{ color:var(--muted); }
 .demo-note button{ margin-left:10px; padding:3px 12px; font-size:13px; font-weight:700; border-radius:999px; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
 .demo-note button[aria-pressed=true]{ color:#0b1424; background:#fbbf24; border-color:#fbbf24; }
+#tour{ position:fixed; inset:0; z-index:300; }
+#tour .tour-shade{ position:absolute; inset:0; background:rgba(6,20,16,.6); }
+#tour .tour-hole{ position:fixed; border-radius:16px; border:3px solid var(--brand); box-shadow:0 0 0 9999px rgba(6,20,16,.6), 0 0 0 6px color-mix(in srgb,var(--brand) 25%,transparent); transition:left .25s,top .25s,width .25s,height .25s; pointer-events:none; }
+#tour .tour-tip{ position:fixed; background:var(--surface); color:var(--ink); border-radius:18px; padding:16px 18px 14px; box-shadow:0 12px 40px rgba(0,0,0,.28); transition:left .25s,top .25s; }
+#tour .tour-top{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:13px; }
+#tour .tour-dots{ display:flex; gap:5px; justify-content:flex-start; margin:0; }
+#tour h3{ margin:0 0 6px; font-size:18px; }
+#tour p{ margin:0 0 14px; line-height:1.55; color:var(--muted); font-size:14.5px; }
+#tour .tour-foot{ display:flex; align-items:center; gap:8px; }
+#tour .tour-foot .grow{ flex:1; }
+#tour .tour-skip{ background:none; border:0; padding:8px 2px; color:var(--muted); font:inherit; font-size:14px; cursor:pointer; }
 .tour-dots{ display:flex; gap:6px; justify-content:center; margin-top:6px; }
 .tour-dots i{ width:8px; height:8px; border-radius:50%; background:var(--line); }
 .tour-dots i.on{ width:22px; border-radius:4px; background:var(--brand); }
@@ -3930,7 +3941,7 @@ function supDevId() {
 const supCodeOk = v => { const c = supNorm(v); return c.length === 10 && c === supCodeFor(SUP_APP, supDevId()); };
 
 function showSupportWelcome() {
-  if (store.get(SUP_DONE_KEY) || !S.user || modals.length) { return; }
+  if (store.get(SUP_DONE_KEY) || !S.user || modals.length || window.__tourOn) { return; }
   const okSaw = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
   const m = openModal({ title: 'Selamat datang di PinaPos 👋', focus: '[data-later]', body: '', foot: ' ' });
   const body = m.$('.modal-body'), foot = m.$('.modal-foot');
@@ -6343,12 +6354,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.13';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.14';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.14', d: '2026-12-23', items: ["Panduan awal kini berupa tur sorotan yang menunjuk langsung menu dan tombol di layar"] },
   { v: '1.5.13', d: '2026-12-23', items: ["Kotak Saran kini langsung terkirim ke developer (Google Form), tidak lewat WhatsApp"] },
   { v: '1.5.12', d: '2026-12-23', items: ["Popup akun bawaan saat login, panduan awal untuk pengguna baru, menu Produk Terlaris dengan saran restok, dan Kotak Saran untuk kirim saran atau laporkan masalah"] },
   { v: '1.5.9', d: '2026-12-23', items: ["Versi Google Play: banner iklan kecil di atas (bukan di pembayaran/struk), video bebas iklan 24 jam, dukungan 25rb = bebas iklan 1 bulan, 50rb = 3 bulan, pembeli Sinkron bebas iklan selamanya"] },
@@ -6448,7 +6460,7 @@ async function checkUpdate(manual) {
 /* Popup "Yang baru": tampil sekali setelah aplikasi diperbarui, berisi apa saja yang berubah. */
 const tglId = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? Number(m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][Number(m[2]) - 1] + ' ' + m[1] : ''; };
 function showWhatsNew(force) {
-  if (!S.user || modals.length) { return; }
+  if (!S.user || modals.length || window.__tourOn) { return; }
   const seen = store.get('ksr_seenbuild');
   let list;
   if (force === true) { list = CHANGELOG.slice(0, 3); if (!list.length) { toast('Belum ada catatan perubahan.', 'ok'); return; } }
@@ -6474,7 +6486,7 @@ ACT.whatsNew = () => showWhatsNew(true);
 const updPopDue = v => { const q = String(store.get('ksr_updpop') || '').split('|'); return q[0] !== v || Date.now() - Number(q[1] || 0) > 6 * 3600e3; };
 function showUpdatePopup() {
   const u = S.upd;
-  if (!u || !S.user || modals.length || S.cart.length || !updPopDue(u.version)) { return; }
+  if (!u || !S.user || modals.length || window.__tourOn || S.cart.length || !updPopDue(u.version)) { return; }
   if (!u.apk && autoUpd() && !updTried(u.version)) { return; }   // versi web + otomatis: sebentar lagi diperbarui sendiri
   store.set('ksr_updpop', u.version + '|' + Date.now());
   const what = u.desktop ? 'Unduh installer baru, tutup PinaPos, lalu jalankan installernya.' : u.apk ? 'APK baru akan diunduh lalu dipasang.' : 'Aplikasi akan dimuat ulang beberapa detik.';
@@ -6857,7 +6869,7 @@ const adDate = t => new Date(t).toLocaleString('id-ID', { day: 'numeric', month:
 let adsOn = null;
 function adsTick() {
   if (!ADS) { return; }
-  const want = !!(S.user && AD_VIEWS.includes(S.view) && !modals.length && !adFree() && !document.hidden);
+  const want = !!(S.user && AD_VIEWS.includes(S.view) && !modals.length && !window.__tourOn && !adFree() && !document.hidden);
   if (want !== adsOn) { adsOn = want; try { ANDROID.adsShow(want); } catch (e) {} }
 }
 if (ADS) { setInterval(adsTick, 600); document.addEventListener('visibilitychange', adsTick); }
@@ -6914,36 +6926,86 @@ Object.assign(ACT, {
    PANDUAN PENGGUNA BARU (tur awal) — muncul sekali untuk admin di perangkat ini; bisa dibuka lagi dari Support
    ===================================================================== */
 const TOUR_KEY = 'ksr_tour_done';
+/* Tur sorotan: layar digelapkan, bagian yang dijelaskan diberi bingkai, kartu penjelasan di dekatnya.
+   Tur berpindah halaman sendiri. Di HP menyorot menu bawah; di layar lebar menyorot menu samping. */
+const tourVisible = el => { if (!el) { return false; } const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && getComputedStyle(el).visibility !== 'hidden'; };
+const tourNav = id => [$('#bnav [data-act="nav"][data-v="' + id + '"]'), $('#nav [data-act="nav"][data-v="' + id + '"]')].find(tourVisible) || null;
+const tourNavOrMenu = id => tourNav(id) || ($('#bnav [data-act="toggleNav"]') && tourVisible($('#bnav [data-act="toggleNav"]')) ? $('#bnav [data-act="toggleNav"]') : null);
+const tourCard = title => { const h = $$('#view .card-head h2').find(x => x.textContent.trim() === title); return h ? h.closest('.card') : null; };
 const TOUR_STEPS = [
-  { t: 'Selamat datang di PinaPos 👋', b: 'Panduan singkat ini membantu Anda menyiapkan toko dalam beberapa menit. Anda bisa melewatinya dan membukanya lagi kapan saja dari <b>Menu → Hubungi & Support → Panduan awal</b>.' },
-  { t: '1. Hapus data contoh', b: 'PinaPos berisi <b>produk & transaksi contoh</b> agar Anda bisa mencoba. Sebelum dipakai jualan, hapus dulu lewat <b>menu akun (kanan atas) → Kosongkan data</b>. Akun dan pengaturan toko tetap aman bila kotak "Hapus juga akun" tidak dicentang.', a: 'Kosongkan data contoh', go: () => wipeBox(), demo: true },
-  { t: '2. Atur identitas toko', b: 'Isi <b>nama usaha, alamat, nomor telepon/WhatsApp, dan logo</b> di Pengaturan. Data ini tampil di struk, invoice, dan gambar menu untuk Status WhatsApp.', a: 'Buka Pengaturan', go: () => go('pengaturan') },
-  { t: '3. Tambahkan produk', b: 'Masukkan barang dan jasa yang Anda jual beserta <b>harga, kategori, dan stok</b>. Bisa satu per satu atau import dari file Excel/CSV.', a: 'Buka Produk', go: () => go('produk') },
-  { t: '4. Ganti password admin', b: 'Akun bawaan memakai password <b>admin123</b>. Ganti segera agar kasir lain tidak bisa membuka laporan dan pengaturan. Buat juga akun <b>Kasir</b> di menu Pengguna untuk karyawan.', a: 'Ganti password', go: () => changePassword() },
-  { t: '5. Printer & struk', b: 'Struk bisa dicetak ke <b>printer thermal Bluetooth 58 mm</b> atau dikirim ke WhatsApp pelanggan. Atur ukuran kertas dan catatan kaki struk di <b>Pengaturan → Kasir & struk</b>.' },
-  { t: 'Siap jualan! 🎉', b: 'Mulai transaksi dari menu <b>Kasir</b>. Pantau penjualan di <b>Laporan</b> dan barang paling laku di <b>Produk Terlaris</b>. Ada saran atau kendala? Kirim lewat <b>Kotak saran</b> di menu.' }
+  { t: 'Selamat datang di PinaPos 👋', b: 'Ikuti tur singkat ini untuk mengenal Kasir, Riwayat, Pesanan, Laporan, dan cara menyiapkan toko Anda.', start: true },
+  { t: 'Cari atau scan produk', b: 'Ketik nama produk atau scan barcode. Tekan ikon kamera untuk scan memakai kamera HP.', view: 'kasir', el: () => $('#kasir .scan') },
+  { t: 'Pilih produk', b: 'Tekan produk untuk memasukkannya ke keranjang, lalu tekan Bayar untuk memproses pembayaran tunai, QRIS, atau transfer.', view: 'kasir', el: () => $('#grid') },
+  { t: 'Riwayat transaksi', b: 'Lihat semua transaksi, cetak ulang atau kirim struk ke WhatsApp, dan koreksi transaksi yang salah.', el: () => tourNav('riwayat') },
+  { t: 'Pesanan pelanggan', b: 'Catat pesanan dan DP, rekap produksi per menu, lalu proses ke kasir saat diambil.', el: () => tourNav('pesanan'), skipIf: () => !tourNav('pesanan') },
+  { t: 'Laporan penjualan', b: 'Pantau penjualan, laba kotor, metode pembayaran, dan stok menipis per periode.', view: 'dashboard', el: () => $('#view .kpis') || tourNav('dashboard') },
+  { t: 'Produk terlaris & restok', b: 'Di menu Produk Terlaris, lihat barang paling laku dan saran berapa banyak yang perlu di-restok.', el: () => tourNavOrMenu('terlaris') },
+  { t: 'Atur identitas toko', b: 'Isi nama usaha, alamat, nomor telepon/WhatsApp, dan logo. Data ini tampil di struk, invoice, dan gambar menu Status WA. Jangan lupa tekan Simpan pengaturan.', view: 'pengaturan', el: () => tourCard('Identitas usaha & logo') },
+  { t: 'Tambahkan produk', b: 'Masukkan barang dan jasa yang Anda jual beserta harga, kategori, dan stok. Bisa juga import dari Excel/CSV.', view: 'produk', el: () => $('[data-act="prodNew"]') },
+  { t: 'Akun & data contoh', b: 'Dari menu akun ini: <b>Ganti password</b> (bawaan admin123) dan <b>Kosongkan data</b> untuk menghapus produk & transaksi contoh sebelum mulai jualan.', el: () => $('.who-btn') },
+  { t: 'Kotak saran', b: 'Ada saran fitur atau kendala? Kirim lewat Kotak Saran, langsung sampai ke developer.', el: () => tourNavOrMenu('saran') },
+  { t: 'Siap jualan! 🎉', b: 'Tur bisa dibuka lagi kapan saja dari Menu → Hubungi & Support → Panduan awal.', view: 'kasir', end: true }
 ];
 function showTour(force) {
-  if (!S.user || S.user.role !== 'admin') { return; }
+  if (!S.user || S.user.role !== 'admin' || $('#tour')) { return; }
   if (!force && (store.get(TOUR_KEY) || modals.length)) { return; }
-  const steps = TOUR_STEPS.filter(s => !s.demo || IS_DEMO || BKSRC);
-  let i = 0;
-  const m = openModal({ title: '', body: '', foot: ' ', onClose: () => store.set(TOUR_KEY, '1') });
-  const done = () => { store.set(TOUR_KEY, '1'); m.close(); };
-  const draw = () => {
-    const s = steps[i], last = i === steps.length - 1;
-    const h = m.$('.modal-head h2') || m.$('h2'); if (h) { h.textContent = s.t; }
-    m.$('.modal-body').innerHTML = '<p style="margin:0 0 14px;line-height:1.65">' + s.b + '</p>' +
-      (s.a ? '<button type="button" class="btn" id="tourAct" style="margin-bottom:12px">' + esc(s.a) + '</button>' : '') +
-      '<div class="tour-dots" aria-label="Langkah ' + (i + 1) + ' dari ' + steps.length + '">' + steps.map((_, n) => '<i' + (n === i ? ' class="on"' : '') + '></i>').join('') + '</div>';
-    m.$('.modal-foot').innerHTML = (i === 0 ? '<button type="button" class="btn" id="tourSkip">Lewati</button>' : '<button type="button" class="btn" id="tourBack">Kembali</button>') +
-      '<button type="button" class="btn btn-primary" id="tourNext">' + (last ? 'Mulai memakai' : i === 0 ? 'Mulai panduan' : 'Lanjut') + '</button>';
-    const a = m.$('#tourAct'); if (a) { a.onclick = () => { store.set(TOUR_KEY, '1'); m.close(); setTimeout(s.go, 120); }; }
-    const sk = m.$('#tourSkip'); if (sk) { sk.onclick = done; }
-    const bk = m.$('#tourBack'); if (bk) { bk.onclick = () => { i--; draw(); }; }
-    m.$('#tourNext').onclick = () => { if (last) { done(); } else { i++; draw(); } };
-  };
-  draw();
+  let i = 0, target = null, raf = 0;
+  const root = document.createElement('div'); root.id = 'tour'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
+  root.innerHTML = '<div class="tour-shade"></div><div class="tour-hole" hidden></div><div class="tour-tip" role="document"></div>';
+  document.body.appendChild(root); window.__tourOn = true;
+  const hole = $('.tour-hole', root), tip = $('.tour-tip', root), shade = $('.tour-shade', root);
+  const end = () => { store.set(TOUR_KEY, '1'); window.__tourOn = false; setTimeout(() => { if (typeof showUpdatePopup === 'function') { showUpdatePopup(); } }, 1500); removeEventListener('resize', place); removeEventListener('scroll', place); removeEventListener('keydown', key, true); $('#view') && $('#view').removeEventListener('scroll', place); cancelAnimationFrame(raf); root.remove(); };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); end(); } };
+  addEventListener('keydown', key, true);
+  function place() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const W = innerWidth, H = innerHeight, tw = Math.min(380, W - 24);
+      tip.style.width = tw + 'px';
+      if (!target || !tourVisible(target)) {
+        hole.hidden = true; shade.hidden = false;
+        tip.style.left = Math.round((W - tw) / 2) + 'px'; tip.style.top = Math.max(12, Math.round((H - tip.offsetHeight) / 2)) + 'px'; return;
+      }
+      const r = target.getBoundingClientRect(), pad = 6, th = tip.offsetHeight;
+      const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad), w = Math.min(W - 8, r.right + pad) - x;
+      let h = Math.min(H - 4, r.bottom + pad) - y;
+      // bagian yang disorot terlalu tinggi: potong agar kartu penjelasan muat di bawahnya
+      if (y + h + 12 + th > H - 8 && y - 12 - th < 8) { h = Math.max(70, H - th - 28 - y); }
+      shade.hidden = true; hole.hidden = false;
+      Object.assign(hole.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+      const below = y + h + 12, above = y - 12 - th;
+      let top = below + th <= H - 8 ? below : above >= 8 ? above : Math.max(8, H - th - 8);
+      let left = Math.min(Math.max(12, r.left + r.width / 2 - tw / 2), W - tw - 12);
+      tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+    });
+  }
+  addEventListener('resize', place); addEventListener('scroll', place, { passive: true });
+  async function show(n, dir) {
+    dir = dir || 1; i = n; let s = TOUR_STEPS[i];
+    while (s && s.skipIf && s.skipIf()) { i += dir; s = TOUR_STEPS[i]; }
+    if (!s) { end(); return; }
+    while (modals.length) { modals[modals.length - 1].close(); }
+    if (S.navOverlay) { S.navOverlay = false; applyNav(); }
+    if (s.view && S.view !== s.view) { go(s.view); await new Promise(r => setTimeout(r, 380)); }
+    target = s.el ? s.el() : null;
+    if (target && tourVisible(target)) {
+      const r = target.getBoundingClientRect();
+      if (r.height > innerHeight * 0.5) { target.scrollIntoView({ block: 'start', behavior: 'instant' }); window.scrollBy(0, -80); const vw = $('#view'); if (vw) { vw.scrollTop -= 80; } await new Promise(r2 => setTimeout(r2, 60)); }
+      else if (r.top < 70 || r.bottom > innerHeight - 90) { target.scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise(r2 => setTimeout(r2, 60)); }
+    } else { target = null; }
+    const total = TOUR_STEPS.length, last = s.end || i === total - 1;
+    tip.innerHTML = '<div class="tour-top"><div class="tour-dots">' + TOUR_STEPS.map((_, k) => '<i' + (k === i ? ' class="on"' : '') + '></i>').join('') + '</div><span class="muted">' + (i + 1) + '/' + total + '</span></div>' +
+      '<h3>' + esc(s.t) + '</h3><p>' + s.b + '</p>' +
+      '<div class="tour-foot">' + (last ? '<span></span>' : '<button type="button" class="tour-skip" data-t="skip">Lewati tur</button>') +
+      '<span class="grow"></span>' + (i > 0 && !last ? '<button type="button" class="btn btn-sm" data-t="back">Kembali</button>' : '') +
+      '<button type="button" class="btn btn-primary" data-t="next">' + (s.start ? 'Mulai tur' : last ? 'Selesai ✓' : 'Lanjut') + '</button></div>';
+    tip.querySelector('[data-t="next"]').onclick = () => { if (last) { end(); } else { show(i + 1); } };
+    const sk = tip.querySelector('[data-t="skip"]'); if (sk) { sk.onclick = end; }
+    const bk = tip.querySelector('[data-t="back"]'); if (bk) { bk.onclick = () => show(i - 1, -1); }
+    place(); tip.querySelector('[data-t="next"]').focus({ preventScroll: true });
+  }
+  const v = $('#view'); if (v) { v.addEventListener('scroll', place, { passive: true }); }
+  show(0);
 }
 /* Popup akun bawaan di layar login (pemasangan baru, sebelum pernah masuk dengan password sendiri) */
 function showDefaultAccountPopup() {
