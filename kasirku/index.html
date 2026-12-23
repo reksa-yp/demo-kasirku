@@ -6343,12 +6343,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.12';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.13';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.13', d: '2026-12-23', items: ["Kotak Saran kini langsung terkirim ke developer (Google Form), tidak lewat WhatsApp"] },
   { v: '1.5.12', d: '2026-12-23', items: ["Popup akun bawaan saat login, panduan awal untuk pengguna baru, menu Produk Terlaris dengan saran restok, dan Kotak Saran untuk kirim saran atau laporkan masalah"] },
   { v: '1.5.9', d: '2026-12-23', items: ["Versi Google Play: banner iklan kecil di atas (bukan di pembayaran/struk), video bebas iklan 24 jam, dukungan 25rb = bebas iklan 1 bulan, 50rb = 3 bulan, pembeli Sinkron bebas iklan selamanya"] },
   { v: '1.5.8', d: '2026-12-23', items: ["Laporan tidak lagi menumpuk di HP", "Gambar masuk Galeri dan backup masuk Download di Android 9 ke bawah", "Sambung ulang Supabase tidak lagi mengosongkan data"] },
@@ -7023,11 +7024,11 @@ Object.assign(ACT, {
    Bila formulir belum diatur atau sedang offline: disimpan di antrean lalu dikirim otomatis, atau lewat WhatsApp.
    ===================================================================== */
 const FEEDBACK_FORM = {
-  url: '',          // contoh: 'https://docs.google.com/forms/d/e/1FAIpQL.../formResponse'
-  type: '',         // contoh: 'entry.111111111'  (Jenis)
-  message: '',      // 'entry.222222222'  (Pesan)
-  contact: '',      // 'entry.333333333'  (Kontak)
-  info: ''          // 'entry.444444444'  (Info aplikasi & perangkat)
+  url: 'https://docs.google.com/forms/d/e/1FAIpQLScjzpIldVV8aLCj8cDKo2cFRwXjYWJYQdjSAx3_ETdx5O_CCw/formResponse',   // "Kotak Saran PinaPos" -> Google Sheets developer
+  type: 'entry.51629342',       // Jenis
+  message: 'entry.256836404',   // Pesan
+  contact: 'entry.577013894',   // Kontak
+  info: 'entry.1897059045'      // Info perangkat
 };
 const FB_QUEUE_KEY = 'ksr_fb_queue';
 const fbReady = () => /^https:\/\/docs\.google\.com\/forms\/d\/e\/[A-Za-z0-9_-]+\/formResponse$/.test(FEEDBACK_FORM.url) && FEEDBACK_FORM.type && FEEDBACK_FORM.message;
@@ -7036,11 +7037,11 @@ function fbInfo() {
   return 'PinaPos ' + APP_UI_VERSION + ' · ' + plat + ' · layar ' + screen.width + 'x' + screen.height + ' · ' + (navigator.userAgent || '').replace(/\s+/g, ' ').slice(0, 160) + ' · ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
 async function fbSend(it) {
-  const fd = new FormData();
+  const fd = new URLSearchParams();   // application/x-www-form-urlencoded: format standar Google Form
   fd.append(FEEDBACK_FORM.type, it.type); fd.append(FEEDBACK_FORM.message, it.message);
   if (FEEDBACK_FORM.contact) { fd.append(FEEDBACK_FORM.contact, it.contact || '-'); }
   if (FEEDBACK_FORM.info) { fd.append(FEEDBACK_FORM.info, it.info || '-'); }
-  await fetch(FEEDBACK_FORM.url, { method: 'POST', mode: 'no-cors', body: fd });   // Google Form tidak mengirim balasan CORS; berhasil terkirim bila tidak ada error jaringan
+  await fetch(FEEDBACK_FORM.url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: fd.toString() });   // Google Form tidak mengirim balasan CORS; berhasil terkirim bila tidak ada error jaringan
 }
 function fbQueue() { try { return JSON.parse(store.get(FB_QUEUE_KEY) || '[]'); } catch (e) { return []; } }
 async function fbFlush() {
