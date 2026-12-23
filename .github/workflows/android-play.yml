@@ -72,7 +72,13 @@ jobs:
         env:
           PINAPOS_KEY_PASSWORD: ${{ secrets.PINAPOS_KEY_PASSWORD }}
           APP_VERSION_BASE: ${{ env.APP_VERSION_BASE }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
         run: |
+          if [ -z "$ADMOB_APP_ID" ] || [ -z "$ADMOB_BANNER_ID" ] || [ -z "$ADMOB_REWARDED_ID" ]; then
+            echo "::warning::ID AdMob belum diisi di GitHub Secrets; build memakai ID uji Google (iklan 'Test Ad', tanpa penghasilan)."
+          fi
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle --no-daemon bundlePinaposplayRelease assemblePinaposplayRelease
           # pastikan APK GitHub (PinaPos & CuciAja) tetap bisa dikompilasi
@@ -85,6 +91,7 @@ jobs:
           "$AAPT" dump permissions "$APK" | tee perms.txt
           if grep -q REQUEST_INSTALL_PACKAGES perms.txt; then echo "::error::Izin REQUEST_INSTALL_PACKAGES masih ada"; exit 1; fi
           grep -q "com.android.vending.BILLING" perms.txt || { echo "::error::Izin BILLING tidak ada"; exit 1; }
+          grep -q "com.google.android.gms.permission.AD_ID" perms.txt || { echo "::error::Izin AD_ID tidak ada"; exit 1; }
           "$AAPT" dump badging "$APK" | grep -E "package:|targetSdkVersion"
           "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'" || { echo "::error::targetSdk bukan 36"; exit 1; }
 

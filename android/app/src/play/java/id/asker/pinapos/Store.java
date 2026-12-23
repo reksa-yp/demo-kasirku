@@ -228,7 +228,12 @@ final class Store {
 
     private static void consume(Purchase p, final boolean notify) {
         if (client == null) { return; }
+        final String pid = p.getProducts().isEmpty() ? "" : p.getProducts().get(0);
         client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(), (r, token) -> {
+            // Dukungan tertentu memberi bonus bebas iklan (diatur halaman web per ID produk)
+            if (r.getResponseCode() == BillingClient.BillingResponseCode.OK && act != null) {
+                act.js("window.ksrDonateGrant && window.ksrDonateGrant(" + JSONObject.quote(pid) + "," + JSONObject.quote(p.getOrderId() == null ? p.getPurchaseToken() : p.getOrderId()) + ")");
+            }
             if (notify) {
                 if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) { result("ok", ""); }
                 else { result("fail", "Pembayaran diterima, tetapi belum selesai diproses. Buka ulang aplikasi."); }

@@ -1,4 +1,4 @@
 {
-  "version": "1.5.8",
-  "notes": "Laporan tidak lagi menumpuk di HP · Gambar masuk Galeri dan backup masuk Download di Android 9 ke bawah · Sambung ulang Supabase tidak lagi mengosongkan data"
+  "version": "1.5.9",
+  "notes": "Versi Google Play: banner iklan kecil di atas (bukan di pembayaran/struk), video bebas iklan 24 jam, dukungan 25rb = bebas iklan 1 bulan, 50rb = 3 bulan, pembeli Sinkron bebas iklan selamanya"
 }
