@@ -30,6 +30,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import android.widget.FrameLayout;
+import android.view.View;
+import android.widget.LinearLayout;
 import android.window.OnBackInvokedDispatcher;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
@@ -73,6 +75,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private FrameLayout root;
+    private FrameLayout adSlot;             // tempat banner iklan (versi Play)
     private WebView printWeb;               // disimpan agar tidak dibersihkan GC saat mencetak
     private ValueCallback<Uri[]> fileCallback;
 
@@ -82,7 +85,15 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#173A2A"));
-        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Kolom: [slot banner iklan di atas (versi Play saja, tersembunyi bila tidak dipakai)] + [WebView]
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        adSlot = new FrameLayout(this);
+        adSlot.setBackgroundColor(Color.WHITE);
+        adSlot.setVisibility(View.GONE);
+        col.addView(adSlot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        col.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(col, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
         // Android 15+ dengan targetSdk 35+: layar selalu edge-to-edge -> beri jarak status bar, navigasi, & keyboard
         if (Build.VERSION.SDK_INT >= 35 && getApplicationInfo().targetSdkVersion >= 35) {
@@ -100,6 +111,7 @@ public class MainActivity extends Activity {
             });
         }
         Store.init(this);
+        Ads.init(this, adSlot);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -185,7 +197,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        Ads.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Ads.resume();
+    }
+
+    @Override
     protected void onDestroy() {
+        Ads.destroy();
         Store.destroy();
         super.onDestroy();
     }
@@ -641,6 +666,14 @@ public class MainActivity extends Activity {
                 MainActivity.this.openExternal(url);
             });
         }
+
+        /** Versi Play: tampilkan/sembunyikan banner iklan atas (diatur halaman web per layar). */
+        @JavascriptInterface
+        public void adsShow(boolean on) { Ads.show(on); }
+
+        /** Versi Play: iklan berhadiah atas permintaan pengguna. Hasil lewat window.ksrReward(status, pesan). */
+        @JavascriptInterface
+        public void adsReward() { Ads.reward(); }
 
         /** Buka tautan luar (WhatsApp, Saweria, RawBT) di aplikasi lain. */
         @JavascriptInterface

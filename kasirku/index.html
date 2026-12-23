@@ -3919,7 +3919,7 @@ function showSupportWelcome() {
   const body = m.$('.modal-body'), foot = m.$('.modal-foot');
   if (PLAY) {
     body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
-      '<p class="muted" style="margin:0;line-height:1.6">PinaPos gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut mendukung developer lewat Google Play, berapa pun pilihannya. Sifatnya sukarela dan tidak mengunci fitur apa pun.</p>';
+      '<p class="muted" style="margin:0;line-height:1.6">PinaPos gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut mendukung developer lewat Google Play. Sebagai terima kasih, dukungan Rp 25.000 membuat PinaPos <b>bebas iklan 1 bulan</b>, dan Rp 50.000 <b>bebas iklan 3 bulan</b>. Semua fitur kasir tetap terbuka.</p>';
     foot.innerHTML = '<button type="button" class="btn" data-later>Nanti saja</button><button type="button" class="btn btn-primary" data-play>Dukung Developer</button>';
     m.$('[data-later]').onclick = () => m.close();
     m.$('[data-play]').onclick = () => { m.close(); go('support'); };
@@ -6326,12 +6326,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.8';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.9';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.9', d: '2026-12-23', items: ["Versi Google Play: banner iklan kecil di atas (bukan di pembayaran/struk), video bebas iklan 24 jam, dukungan 25rb = bebas iklan 1 bulan, 50rb = 3 bulan, pembeli Sinkron bebas iklan selamanya"] },
   { v: '1.5.8', d: '2026-12-23', items: ["Laporan tidak lagi menumpuk di HP", "Gambar masuk Galeri dan backup masuk Download di Android 9 ke bawah", "Sambung ulang Supabase tidak lagi mengosongkan data"] },
   { v: '1.5.7', d: '2026-12-22', items: ["Tampilan Laporan tidak lagi menumpuk saat digulir di beberapa HP Android"] },
   { v: '1.5.6', d: '2026-12-21', items: ["Versi Google Play: kotak kode sambung di Sinkron kini bisa diisi"] },
@@ -6803,27 +6804,79 @@ function viewSupport() {
       '<div class="actions"><a class="btn btn-primary" id="devChat" href="' + esc(devWaUrl()) + '" target="_blank" rel="noopener" style="text-decoration:none">Chat WhatsApp</a><button type="button" class="btn" data-act="devCopy">Salin nomor</button></div>' +
     '</div></div><div class="card"><div class="card-head"><h2>Support Developer</h2></div><div class="card-body">' +
       '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaPos!</b></p>' +
-      '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaPos bisa dipakai gratis, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat ' + (PLAY ? 'Google Play' : 'Saweria') + ', berapa pun nominalnya. Dukungan ini sukarela dan tidak membuka atau mengunci fitur apa pun.</p>' +
+      '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaPos bisa dipakai gratis, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat ' + (PLAY ? 'Google Play' : 'Saweria') + ', berapa pun nominalnya. ' + (PLAY ? 'Sebagai terima kasih, dukungan Rp 25.000 = <b>bebas iklan 1 bulan</b>, Rp 50.000 = <b>bebas iklan 3 bulan</b>. Semua fitur kasir tetap terbuka.' : 'Dukungan ini sukarela dan tidak membuka atau mengunci fitur apa pun.') + '</p>' +
       '<ul class="muted" style="margin:0 0 18px;padding-left:20px;line-height:1.7"><li>Perbaikan bug dan fitur baru</li><li>Biaya pengembangan & pengujian</li><li>Menjaga PinaPos tetap gratis untuk UMKM</li></ul>' +
       (PLAY ? '<div class="actions" id="playDon" style="flex-wrap:wrap"><span class="muted">Memuat pilihan dukungan…</span></div><p class="muted" style="margin:12px 0 0;font-size:13px">Pembayaran diproses oleh Google Play.</p>' :
        ok ? '<a class="btn btn-primary" href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none">' + icon('support', 20) + '<span>Bantu Support Developer via Saweria</span></a>' +
             '<p class="muted" style="margin:12px 0 0;font-size:13px">Membuka ' + esc(SAWERIA_URL.replace('https://', '')) + ' — pembayaran via QRIS, e-wallet, atau transfer di halaman Saweria.</p>'
           : '<button type="button" class="btn" disabled>Link Saweria belum diatur</button>') +
-    '</div></div><div class="card"><div class="card-head"><h2>Tentang aplikasi</h2></div><div class="card-body">' +
+    '</div></div>' + (ADS ? '<div class="card"><div class="card-head"><h2>Bebas iklan</h2></div><div class="card-body" id="adCard"></div></div>' : '') + '<div class="card"><div class="card-head"><h2>Tentang aplikasi</h2></div><div class="card-body">' +
 '<div id="supVerRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi aplikasi</span><span id="supVer">' + esc(APP_UI_VERSION) + '</span></div>' +
 '<div id="supLatestRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi terbaru</span><span id="supLatest">memeriksa…</span></div>' +
 '<div id="supCountRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Diunduh</span><span id="supCount">memeriksa…</span></div>' +
 '<p class="muted" id="supNote" style="margin:10px 0 0;font-size:13px"></p>' +
 '<p style="margin:10px 0 0;font-size:13px"><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700">Kebijakan privasi</a></p>' +
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaPos · Support UMKM · Powered by ASKER</p></div></div>';
-  loadAppStats();
+  loadAppStats(); drawAdCard();
   if (PLAY) { try { ANDROID.donationList(); } catch (e) { window.ksrDonateList([]); } }
 }
+/* Iklan (versi Play): banner atas diatur per layar, iklan berhadiah, dan bebas iklan.
+   Banner tampil hanya di Kasir & halaman daftar, tidak saat ada jendela terbuka (pembayaran, struk, formulir),
+   dan tidak sama sekali bila toko sudah membeli Sinkron / tersambung ke toko yang membelinya, atau masa bebas iklan masih berjalan. */
+const ADS = PLAY && typeof ANDROID.adsShow === 'function';
+const AD_FREE_KEY = 'ksr_adfree_until', AD_GRANTS_KEY = 'ksr_adfree_orders';
+const AD_VIEWS = ['kasir', 'riwayat', 'pesanan', 'produk', 'pelanggan', 'dashboard'];
+const AD_REWARD_MS = 24 * 3600 * 1000;
+const AD_DONATE_DAYS = { dukung_25000: 30, dukung_50000: 90 };
+const adDaysText = d => d >= 90 ? '3 bulan' : d >= 30 ? '1 bulan' : d + ' hari';
+const adUntil = () => +(store.get(AD_FREE_KEY) || 0);
+const adPaid = () => playSyncOk() || syncOn();
+const adFree = () => adPaid() || Date.now() < adUntil();
+function adExtend(ms) { const t = Math.max(Date.now(), adUntil()) + ms; store.set(AD_FREE_KEY, String(t)); adsTick(); drawAdCard(); return t; }
+const adDate = t => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+let adsOn = null;
+function adsTick() {
+  if (!ADS) { return; }
+  const want = !!(S.user && AD_VIEWS.includes(S.view) && !modals.length && !adFree() && !document.hidden);
+  if (want !== adsOn) { adsOn = want; try { ANDROID.adsShow(want); } catch (e) {} }
+}
+if (ADS) { setInterval(adsTick, 600); document.addEventListener('visibilitychange', adsTick); }
+function drawAdCard() {
+  const el = $('#adCard'); if (!el) { return; }
+  const u = adUntil();
+  el.innerHTML = adPaid()
+    ? '<p style="margin:0">✅ <b>Bebas iklan selamanya</b> — toko ini sudah membuka Sinkron &amp; Link Pesan.</p>'
+    : '<p class="muted" style="margin:0 0 12px;line-height:1.6">PinaPos menampilkan banner kecil di bagian atas layar agar tetap gratis. Iklan tidak pernah muncul di layar pembayaran dan struk.</p>' +
+      (Date.now() < u ? '<p style="margin:0 0 12px">✅ Bebas iklan sampai <b>' + esc(adDate(u)) + '</b></p>' : '') +
+      '<div class="actions" style="flex-wrap:wrap"><button type="button" class="btn btn-primary" data-act="adReward">▶ Tonton video · bebas iklan 24 jam</button><button type="button" class="btn" data-act="adBuy">Buka Sinkron · bebas iklan selamanya</button></div>' +
+      '<p class="muted" style="margin:12px 0 0;font-size:13px">Dukungan Rp 25.000 = bebas iklan 1 bulan, Rp 50.000 = 3 bulan (lihat Support Developer di atas). Masa bebas iklan ditambahkan ke sisa yang masih berjalan.</p>';
+}
+window.ksrReward = (st, msg) => {
+  const b = $('[data-act="adReward"]');
+  if (st === 'loading') { if (b) { b.disabled = true; b.textContent = 'Memuat video…'; } return; }
+  if (st === 'ok') { const t = adExtend(AD_REWARD_MS); toast('Terima kasih! Bebas iklan sampai ' + adDate(t) + '.', 'ok'); }
+  else if (st === 'cancel') { toast('Video belum selesai ditonton, jadi bonus bebas iklan belum diberikan.', ''); }
+  else if (st === 'fail') { toast(msg || 'Video belum tersedia. Coba lagi nanti.', 'err'); }
+  drawAdCard();
+};
+/* Dukungan lewat Google Play: bonus bebas iklan per produk. Setiap pesanan hanya dihitung sekali. */
+window.ksrDonateGrant = (pid, order) => {
+  const days = AD_DONATE_DAYS[pid]; if (!days || !order) { return; }
+  let seen = []; try { seen = JSON.parse(store.get(AD_GRANTS_KEY) || '[]'); } catch (e) {}
+  if (seen.includes(order)) { return; }
+  seen.push(order); store.set(AD_GRANTS_KEY, JSON.stringify(seen.slice(-50)));
+  const t = adExtend(days * 86400000);
+  if (ADS) { toast('Bonus: bebas iklan ' + adDaysText(days) + ', sampai ' + adDate(t) + '.', 'ok'); }
+};
+Object.assign(ACT, {
+  adReward() { try { ANDROID.adsReward(); } catch (e) { toast('Video tidak dapat dibuka.', 'err'); } },
+  adBuy() { go('pengaturan'); setTimeout(() => { const c = $('#syncBody'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 200); }
+});
 /* Google Play Billing (versi Play): daftar produk "Dukung Developer" & hasil pembelian dari Android */
 window.ksrDonateList = list => {
   const el = $('#playDon'); if (!el) { return; }
   if (!Array.isArray(list) || !list.length) { el.innerHTML = '<span class="muted">Pilihan dukungan belum tersedia. Pastikan internet aktif dan akun Google Play sudah masuk.</span>'; return; }
-  el.innerHTML = list.map((d, i) => '<button type="button" class="btn' + (i === 0 ? ' btn-primary' : '') + '" data-act="playDonate" data-id="' + esc(d.id) + '">' + icon('support', 18) + ' <span>' + esc(d.price) + '</span></button>').join('');
+  el.innerHTML = list.map((d, i) => '<button type="button" class="btn' + (i === 0 ? ' btn-primary' : '') + '" data-act="playDonate" data-id="' + esc(d.id) + '">' + icon('support', 18) + ' <span>' + esc(d.price) + (ADS && AD_DONATE_DAYS[d.id] ? ' · bebas iklan ' + esc(adDaysText(AD_DONATE_DAYS[d.id])) : '') + '</span></button>').join('');
 };
 window.ksrDonate = (st, msg) => {
   if (st === 'ok') { store.set(SUP_DONE_KEY, '1'); toast('Terima kasih atas dukungannya! 🙏', 'ok'); }

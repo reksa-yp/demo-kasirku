@@ -72,6 +72,11 @@ android {
             buildConfigField 'String', 'BRIDGE', '"KasirkuAndroid"'
             buildConfigField 'boolean', 'PLAY', 'true'
             versionCode Math.max((System.getenv('PLAY_VERSION_CODE') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger(), 1)
+            // AdMob: ID asli dari GitHub Secrets (ADMOB_APP_ID, ADMOB_BANNER_ID, ADMOB_REWARDED_ID).
+            // Bila belum diisi, dipakai ID uji resmi Google (iklan bertanda "Test Ad", tidak menghasilkan uang).
+            manifestPlaceholders = [admobAppId: (System.getenv('ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713')]
+            buildConfigField 'String', 'ADMOB_BANNER_ID', "\"${System.getenv('ADMOB_BANNER_ID') ?: 'ca-app-pub-3940256099942544/9214589741'}\""
+            buildConfigField 'String', 'ADMOB_REWARDED_ID', "\"${System.getenv('ADMOB_REWARDED_ID') ?: 'ca-app-pub-3940256099942544/5224354917'}\""
         }
         cuciaja {
             dimension 'app'
@@ -100,4 +105,6 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.11.0'
     implementation 'androidx.core:core:1.12.0'
     pinaposplayImplementation 'com.android.billingclient:billing:8.0.0'
+    pinaposplayImplementation 'com.google.android.gms:play-services-ads:24.0.0'
+    pinaposplayImplementation 'com.google.android.ump:user-messaging-platform:3.1.0'
 }
