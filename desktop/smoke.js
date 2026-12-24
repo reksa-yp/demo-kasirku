@@ -45,6 +45,9 @@ exports.run = function (win, store, dir, phase) {
   win.webContents.once('did-finish-load', async () => {
     try {
       check('jembatanDesktop', await js('!!window.PinaDesktop'));
+      // pemasangan baru menampilkan pilihan bahasa dulu: pilih Bahasa Indonesia agar pengecekan teks tetap sama
+      check('pilihanBahasa', await wait("!!document.querySelector('#langPick, #lgo, #app:not([hidden]) #view *')"));
+      await js("(b => { if (b) { b.querySelector('[data-p=id]').click(); b.querySelector('.lp-go').click(); } })(document.querySelector('#langPick'))");
       check('layarTampil', await wait("!!document.querySelector('#lgo, #app:not([hidden]) #view *')"));
       check('tanpaTulisanDemo', await js("document.querySelector('#demoNote').hidden && !document.querySelector('.hint [data-u]')"));
       if (phase === '1') { check('tanpaDataContoh', await js('(s => s.products === 0 && s.transactions === 0 && s.customers === 0)(window.KASIRKU_DEMO.stats())')); }
