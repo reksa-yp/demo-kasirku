@@ -12,6 +12,13 @@ import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import android.content.Intent;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import org.json.JSONObject;
 
 /**
@@ -22,11 +29,20 @@ import org.json.JSONObject;
 final class GoogleAuth {
     private GoogleAuth() {}
 
-    static void signIn(final MainActivity a, final String clientId) {
+    static final int REQ_LEGACY = 7402;
+
+    /** Urutan: 1) tombol Sign in with Google, 2) GetGoogleIdOption, 3) Google Sign-In klasik (cadangan untuk HP yang
+     *  menolak Credential Manager, mis. error "[16] Account reauth failed" di sebagian HP Xiaomi/Android tertentu). */
+    static void signIn(final MainActivity a, final String clientId) { attempt(a, clientId, 1); }
+
+    private static void attempt(final MainActivity a, final String clientId, final int stage) {
+        if (stage >= 3) { legacy(a, clientId); return; }
         try {
             CredentialManager cm = CredentialManager.create(a);
-            GetSignInWithGoogleOption opt = new GetSignInWithGoogleOption.Builder(clientId).build();
-            GetCredentialRequest req = new GetCredentialRequest.Builder().addCredentialOption(opt).build();
+            GetCredentialRequest req = stage == 1
+                ? new GetCredentialRequest.Builder().addCredentialOption(new GetSignInWithGoogleOption.Builder(clientId).build()).build()
+                : new GetCredentialRequest.Builder().addCredentialOption(new GetGoogleIdOption.Builder()
+                    .setServerClientId(clientId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build()).build();
             cm.getCredentialAsync(a, req, null, ContextCompat.getMainExecutor(a),
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override
@@ -46,13 +62,42 @@ final class GoogleAuth {
 
                     @Override
                     public void onError(GetCredentialException e) {
-                        if (e instanceof GetCredentialCancellationException) { send(a, null, "cancel|" + e.getMessage()); return; }
-                        if (e instanceof NoCredentialException) { send(a, null, "noaccount"); return; }
-                        send(a, null, e.getClass().getSimpleName() + ": " + e.getMessage());
+                        String m = String.valueOf(e.getMessage());
+                        boolean userCancel = e instanceof GetCredentialCancellationException && !m.contains("[16]") && !m.toLowerCase().contains("reauth");
+                        if (userCancel) { send(a, null, "cancel|" + m); return; }
+                        // gagal bukan karena pengguna menutup: coba cara berikutnya
+                        attempt(a, clientId, stage + 1);
                     }
                 });
         } catch (Exception e) {
-            send(a, null, e.getClass().getSimpleName() + ": " + e.getMessage());
+            attempt(a, clientId, stage + 1);
+        }
+    }
+
+    private static void legacy(final MainActivity a, final String clientId) {
+        try {
+            GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(clientId).requestEmail().requestProfile().build();
+            final GoogleSignInClient c = GoogleSignIn.getClient(a, gso);
+            // keluar dulu agar daftar akun selalu muncul
+            c.signOut().addOnCompleteListener(t -> a.startActivityForResult(c.getSignInIntent(), REQ_LEGACY));
+        } catch (Exception e) {
+            send(a, null, "legacy: " + e.getMessage());
+        }
+    }
+
+    /** Dipanggil dari MainActivity.onActivityResult. */
+    static void onLegacyResult(MainActivity a, Intent data) {
+        try {
+            GoogleSignInAccount acc = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+            String tok = acc != null ? acc.getIdToken() : null;
+            if (tok != null) { send(a, tok, ""); } else { send(a, null, "legacy: token kosong"); }
+        } catch (ApiException e) {
+            if (e.getStatusCode() == 12501) { send(a, null, "cancel|"); }       // pengguna menutup
+            else if (e.getStatusCode() == 10) { send(a, null, "DEVELOPER_ERROR 10"); }
+            else { send(a, null, "legacy " + e.getStatusCode() + ": " + e.getMessage()); }
+        } catch (Exception e) {
+            send(a, null, "legacy: " + e.getMessage());
         }
     }
 
