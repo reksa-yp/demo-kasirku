@@ -459,6 +459,11 @@ public class MainActivity extends Activity {
 
         /** true = versi Google Play (tanpa update APK; dukungan lewat Google Play Billing). */
         @JavascriptInterface
+        public void googleSignIn(final String clientId) {
+            runOnUiThread(() -> GoogleAuth.signIn(MainActivity.this, clientId));
+        }
+
+        @JavascriptInterface
         public boolean isPlay() {
             return BuildConfig.PLAY;
         }

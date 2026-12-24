@@ -1,4 +1,4 @@
 {
-  "version": "1.5.17",
-  "notes": "Langkah memulai dipandu dengan sorotan di tiap langkah dan kembali ke Dashboard setelah selesai · Tombol Simpan pengaturan selalu terlihat · Perbaikan centang produk & password · Centang hijau di checklist dan notifikasi sukses"
+  "version": "1.5.18",
+  "notes": "Akun pemilik (Google/email) untuk reset password admin bila lupa · Lupa password? di layar masuk · Hapus akun · langkah Hubungkan akun pemilik di panduan toko"
 }
