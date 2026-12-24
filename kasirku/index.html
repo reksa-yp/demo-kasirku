@@ -144,6 +144,33 @@ input[type=checkbox]{ width:18px; height:18px; accent-color:var(--brand); vertic
 .net-state b{ display:block; font-size:16px; } .net-state small{ color:var(--muted); }
 .demo-note button{ margin-left:10px; padding:3px 12px; font-size:13px; font-weight:700; border-radius:999px; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
 .demo-note button[aria-pressed=true]{ color:#0b1424; background:#fbbf24; border-color:#fbbf24; }
+#coachP{ position:fixed; inset:0; z-index:300; pointer-events:none; }
+#coachP .cp-b{ position:fixed; pointer-events:auto; background:transparent; }
+#coachP .cp-b.dim{ background:rgba(6,20,16,.6); }
+#coachP .cp-hole{ position:fixed; border-color:var(--yellow,#f2b705); }
+#coachP .cp-hole.pulse{ animation:cpPulse 1.3s infinite; }
+@keyframes cpPulse{ 0%,100%{ outline:0 solid rgba(242,183,5,.6); outline-offset:0; } 50%{ outline:8px solid rgba(242,183,5,0); outline-offset:6px; } }
+#coachP .cp-tip{ pointer-events:auto; }
+#coachP .cp-wait{ font-size:13px; font-weight:700; color:var(--brand); }
+#coachP .cp-flag{ position:fixed; left:50%; transform:translateX(-50%); top:calc(8px + env(safe-area-inset-top,0px)); background:#fff7d6; color:#5b4600; border:1px solid #f2d77a; border-radius:999px; padding:5px 12px; font-size:12.5px; font-weight:700; white-space:nowrap; }
+#coachP .tour-tip, #coachP .tour-hole{ position:fixed; }
+#coachP .tour-tip{ background:var(--surface); color:var(--ink); border-radius:18px; padding:16px 18px 14px; box-shadow:0 12px 40px rgba(0,0,0,.28); }
+#coachP .tour-top{ display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px; }
+#coachP h3{ margin:0 0 6px; font-size:18px; } #coachP p{ margin:0 0 14px; line-height:1.55; color:var(--muted); font-size:14.5px; }
+#coachP .tour-foot{ display:flex; align-items:center; gap:8px; } #coachP .grow{ flex:1; }
+#coachP .tour-skip{ background:none; border:0; padding:8px 2px; color:var(--muted); font:inherit; font-size:14px; cursor:pointer; }
+#coachP .tour-hole{ border-radius:16px; border:3px solid #f2b705; box-shadow:0 0 0 9999px rgba(6,20,16,.6); pointer-events:none; }
+.start-card{ border:2px solid var(--brand); margin-bottom:16px; padding:16px; }
+.start-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; } .start-top h2{ margin:0; font-size:17px; }
+.start-prog{ height:8px; background:var(--line); border-radius:5px; margin:10px 0 4px; overflow:hidden; } .start-prog i{ display:block; height:100%; background:var(--brand); border-radius:5px; transition:width .4s; }
+.start-steps{ list-style:none; margin:6px 0 0; padding:0; }
+.start-steps li{ display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+.start-steps .ck{ width:26px; height:26px; flex:none; border-radius:50%; border:2px solid var(--line); display:grid; place-items:center; font-size:14px; color:#fff; font-weight:800; }
+.start-steps li.done .ck{ background:var(--brand); border-color:var(--brand); }
+.start-steps .lbl{ flex:1; font-size:14.5px; line-height:1.3; } .start-steps .lbl small{ display:block; color:var(--muted); font-size:12px; }
+.start-steps li.done .lbl{ text-decoration:line-through; color:var(--muted); }
+.start-foot{ text-align:right; margin-top:4px; } .start-foot .tour-skip{ background:none; border:0; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; }
+.start-all{ text-align:center; } .start-all .big{ font-size:36px; } .start-all p{ margin:6px 0 10px; }
 #tour{ position:fixed; inset:0; z-index:300; }
 #tour .tour-shade{ position:absolute; inset:0; background:rgba(6,20,16,.6); }
 #tour .tour-hole{ position:fixed; border-radius:16px; border:3px solid var(--brand); box-shadow:0 0 0 9999px rgba(6,20,16,.6), 0 0 0 6px color-mix(in srgb,var(--brand) 25%,transparent); transition:left .25s,top .25s,width .25s,height .25s; pointer-events:none; }
@@ -2425,7 +2452,7 @@ function createDemoBackend(storage, logoDataUrl) {
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'Settings' && !Array.isArray(state.tables[k])) { state.tables[k] = []; } });   // data lama belum punya tabel baru (mis. Orders)
     platform.db = memoryDb_(state, save, sync.hook);
     backend = createBackend_(platform);
-    if (seeded) { if (typeof window !== 'undefined' && window.PinaDesktop) { backend.seedBase(); save(); } else { seedDemo_(backend, platform, logoDataUrl); } }
+    if (seeded) { if (typeof window !== 'undefined' && (window.PinaDesktop || window.KasirkuAndroid)) { backend.seedBase(); save(); } else { seedDemo_(backend, platform, logoDataUrl); } }   // aplikasi Android/desktop mulai kosong; demo web tetap berisi contoh
     return backend;
   }
   build(false);
@@ -3610,7 +3637,7 @@ function openPrinterSetup() {
   q('#prnPaper').onchange = e => { S.paper = Number(e.target.value) === 58 ? 58 : 80; store.set(PRN_PFX + 'paper', S.paper); };
   q('#prnCols').onchange = e => { const v = Number(e.target.value) || 0; if (v) { store.set(PRN_PFX + 'prn_cols', v); } else { store.del(PRN_PFX + 'prn_cols'); } };
   q('#prnLogo').onchange = e => store.set(PRN_PFX + 'prn_logo', e.target.checked ? '1' : '0');
-  q('#prnTest').onclick = () => {
+  q('#prnTest').onclick = () => { store.set(START_PRN, '1');
     const s = ST(), w = S.paper;
     const html = '<div class="receipt ' + (w === 58 ? 'w58' : 'w80') + '"><div class="r-center r-store">TES PRINTER</div><div class="r-center">' + esc(s.store_name || '') + '</div><hr class="r-sep">' +
       '<div class="r-row"><span>Kertas</span><span>' + w + ' mm</span></div><div class="r-row"><span>Waktu</span><span>' + esc(new Date().toLocaleString('id-ID')) + '</span></div><hr class="r-sep">' +
@@ -3879,7 +3906,6 @@ async function enter() {
   Object.keys(S.sel).forEach(k => S.sel[k].clear());
   renderShell(); go(location.hash === '#kasir' || S.user.role !== 'admin' || !NET.online ? 'kasir' : 'dashboard');
   if (NET.online) { setTimeout(() => syncQueue(false), 400); }
-  setTimeout(() => showTour(false), 500);   // panduan pengguna baru (sekali, admin)
   setTimeout(showSupportWelcome, 600);
   setTimeout(showWhatsNew, 1800);   // setelah diperbarui: tunjukkan apa yang baru (menunggu bila ada dialog lain)
 }
@@ -4515,10 +4541,13 @@ function openPay() {
     if (fix) { body.replaces = fix.id; body.reason = m.$('#why').value.trim(); }
     try {
       let tx;
+      if (PRACTICE.on) { tx = practiceTx(body, c); }   // latihan: tidak dikirim ke backend, tidak masuk laporan
+      else {
       try { tx = await api('checkout', body); }
       catch (e) { if (e.code !== 'OFFLINE' || fix) { throw e; } tx = offlineCheckout(body, c); }
       if (IS_LOCAL) { store.set('ksr_bkdirty', '1'); }
-      tx.items.forEach(i => { const p = S.products.find(x => x.id === i.product_id); if (p && p.track_stock) { p.stock = p.stock - i.qty; } });
+      }
+      if (!PRACTICE.on) tx.items.forEach(i => { const p = S.products.find(x => x.id === i.product_id); if (p && p.track_stock) { p.stock = p.stock - i.qty; } });
       if (fix) { S.products.forEach(p => { if (p.track_stock && fix.qty[p.id]) { p.stock += fix.qty[p.id]; } }); S.fix = null; markStale(); }
       S.cart = []; S.customerId = 0; S.buyerName = ''; S.orderId = 0; S.orderIds = []; S.discValue = 0; S.discType = 'percent'; $('#dVal').value = ''; $('#dType').value = 'percent';
       S.pane = 'catalog'; const kz = $('#kasir'); if (kz) { kz.dataset.pane = 'catalog'; }
@@ -5286,8 +5315,8 @@ function barChart(data, h) {
 
 /* ================= DASHBOARD ================= */
 function viewDashboard() {
-  $('#view').innerHTML = '<div class="page">' + pageHead('Dashboard', 'Rekap penjualan serta barang & jasa yang terjual.', '<button type="button" class="btn" data-act="printDash">Cetak rekap</button>') + rangeBar('dash') + '<div id="dashBody"><div class="empty">Memuat data…</div></div></div>';
-  loadDash();
+  $('#view').innerHTML = '<div class="page">' + pageHead('Dashboard', 'Rekap penjualan serta barang & jasa yang terjual.', '<button type="button" class="btn" data-act="printDash">Cetak rekap</button>') + '<div id="startCard"></div>' + rangeBar('dash') + '<div id="dashBody"><div class="empty">Memuat data…</div></div></div>';
+  loadDash(); drawStartCard();
 }
 async function loadDash() {
   const R = S.dash;
@@ -6354,12 +6383,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.14';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.15';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.15', d: '2026-12-24', items: ["Aplikasi baru mulai dengan data kosong, checklist Langkah memulai di Dashboard, dan latihan transaksi yang dipandu (tidak masuk laporan)"] },
   { v: '1.5.14', d: '2026-12-23', items: ["Panduan awal kini berupa tur sorotan yang menunjuk langsung menu dan tombol di layar"] },
   { v: '1.5.13', d: '2026-12-23', items: ["Kotak Saran kini langsung terkirim ke developer (Google Form), tidak lewat WhatsApp"] },
   { v: '1.5.12', d: '2026-12-23', items: ["Popup akun bawaan saat login, panduan awal untuk pengguna baru, menu Produk Terlaris dengan saran restok, dan Kotak Saran untuk kirim saran atau laporkan masalah"] },
@@ -6846,7 +6876,7 @@ function viewSupport() {
 '<div id="supLatestRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi terbaru</span><span id="supLatest">memeriksa…</span></div>' +
 '<div id="supCountRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Diunduh</span><span id="supCount">memeriksa…</span></div>' +
 '<p class="muted" id="supNote" style="margin:10px 0 0;font-size:13px"></p>' +
-'<div class="actions" style="margin:12px 0 0;flex-wrap:wrap">' + (S.user && S.user.role === 'admin' ? '<button type="button" class="btn btn-sm" data-act="tour">Panduan awal</button>' : '') + '<button type="button" class="btn btn-sm" data-act="nav" data-v="saran">Kotak saran / laporkan masalah</button></div>' +
+'<div class="actions" style="margin:12px 0 0;flex-wrap:wrap">' + (S.user && S.user.role === 'admin' ? '<button type="button" class="btn btn-sm" data-act="startShow">Langkah memulai</button><button type="button" class="btn btn-sm" data-act="tour">Tur aplikasi</button>' : '') + '<button type="button" class="btn btn-sm" data-act="practice">Latihan transaksi</button>' + '<button type="button" class="btn btn-sm" data-act="nav" data-v="saran">Kotak saran / laporkan masalah</button></div>' +
 '<p style="margin:10px 0 0;font-size:13px"><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700">Kebijakan privasi</a></p>' +
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaPos · Support UMKM · Powered by ASKER</p></div></div>';
   loadAppStats(); drawAdCard();
@@ -6942,7 +6972,7 @@ const TOUR_STEPS = [
   { t: 'Produk terlaris & restok', b: 'Di menu Produk Terlaris, lihat barang paling laku dan saran berapa banyak yang perlu di-restok.', el: () => tourNavOrMenu('terlaris') },
   { t: 'Atur identitas toko', b: 'Isi nama usaha, alamat, nomor telepon/WhatsApp, dan logo. Data ini tampil di struk, invoice, dan gambar menu Status WA. Jangan lupa tekan Simpan pengaturan.', view: 'pengaturan', el: () => tourCard('Identitas usaha & logo') },
   { t: 'Tambahkan produk', b: 'Masukkan barang dan jasa yang Anda jual beserta harga, kategori, dan stok. Bisa juga import dari Excel/CSV.', view: 'produk', el: () => $('[data-act="prodNew"]') },
-  { t: 'Akun & data contoh', b: 'Dari menu akun ini: <b>Ganti password</b> (bawaan admin123) dan <b>Kosongkan data</b> untuk menghapus produk & transaksi contoh sebelum mulai jualan.', el: () => $('.who-btn') },
+  { t: 'Menu akun', b: 'Dari menu akun ini Anda bisa <b>ganti password</b> (bawaan admin123), mengatur printer, dan keluar dari aplikasi.', el: () => $('.who-btn') },
   { t: 'Kotak saran', b: 'Ada saran fitur atau kendala? Kirim lewat Kotak Saran, langsung sampai ke developer.', el: () => tourNavOrMenu('saran') },
   { t: 'Siap jualan! 🎉', b: 'Tur bisa dibuka lagi kapan saja dari Menu → Hubungi & Support → Panduan awal.', view: 'kasir', end: true }
 ];
@@ -7078,7 +7108,8 @@ Object.assign(ACT, {
   bestType(t) { S.best.type = t.dataset.t; drawBest(); },
   bestSort(t) { S.best.sort = t.dataset.s; drawBest(); },
   bestDays(t) { S.best.days = Number(t.dataset.d) || 7; drawBest(); },
-  tour() { $('#menu').hidden = true; showTour(true); }
+  tour() { $('#menu').hidden = true; showTour(true); },
+  practice() { startPractice(); }
 });
 
 /* =====================================================================
@@ -7152,6 +7183,144 @@ Object.assign(ACT, {
     }
   }
 });
+
+/* =====================================================================
+   LANGKAH MEMULAI — kartu checklist di Dashboard untuk admin baru.
+   Tiap langkah dicek otomatis dari data toko; tombol "Kerjakan" membuka halamannya.
+   ===================================================================== */
+const START_HIDE = 'ksr_start_hide', START_TRX = 'ksr_start_trx', START_PRN = 'ksr_start_prn';
+const START_STEPS = [
+  { id: 'toko', t: 'Isi nama & logo toko', s: 'Tampil di struk dan nota', go: () => { go('pengaturan'); setTimeout(() => { const c = tourCard('Identitas usaha & logo'); if (c) { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 350); } },
+  { id: 'produk', t: 'Tambah produk pertama', s: 'Barang atau jasa yang Anda jual', go: () => { go('produk'); setTimeout(() => { if (ACT.prodNew) { ACT.prodNew(); } }, 350); } },
+  { id: 'printer', t: 'Sambungkan printer', s: 'Opsional · printer struk Bluetooth', go: () => openPrinterSetup(), skip: true },
+  { id: 'trx', t: 'Latihan cara transaksi', s: 'Dipandu ±1 menit, tidak masuk laporan', go: () => startPractice() },
+  { id: 'pw', t: 'Ganti password admin', s: 'Bawaan: admin123', go: () => changePassword() },
+  { id: 'akun', t: 'Buat akun kasir', s: 'Untuk karyawan, tanpa akses laporan', go: () => { go('pengguna'); setTimeout(() => { if (ACT.userNew) { ACT.userNew(); } }, 350); }, skip: true }
+];
+const START_SKIP = id => 'ksr_start_skip_' + id;
+async function startState() {
+  const st = ST(), done = {};
+  done.toko = !!((st.store_name && st.store_name !== 'PinaPos') || st.store_logo);
+  done.produk = (S.products || []).some(p => p.id > 0 && String(p.sku || '').toUpperCase() !== 'ONGKIR');
+  done.printer = !!store.get(START_PRN);
+  done.trx = !!store.get(START_TRX);
+  done.pw = !S.defaultPw;
+  try { const r = await api('userList'); const list = Array.isArray(r) ? r : (r && (r.users || r.list)) || []; done.akun = list.some(u => u.role === 'kasir'); } catch (e) { done.akun = false; }
+  START_STEPS.forEach(x => { if (store.get(START_SKIP(x.id))) { done[x.id] = true; } });
+  return done;
+}
+async function drawStartCard() {
+  const box = $('#startCard'); if (!box || !S.user || S.user.role !== 'admin' || store.get(START_HIDE)) { if (box) { box.innerHTML = ''; } return; }
+  const done = await startState(); if (!$('#startCard')) { return; }
+  const n = START_STEPS.filter(x => done[x.id]).length, all = n === START_STEPS.length, next = START_STEPS.find(x => !done[x.id]);
+  box.innerHTML = all
+    ? '<div class="card start-card"><div class="start-all"><div class="big">🎉</div><b>Toko Anda siap jualan!</b><p class="muted">Semua langkah memulai sudah selesai.</p><button type="button" class="btn btn-sm" data-act="startHide">Sembunyikan kartu ini</button></div></div>'
+    : '<div class="card start-card"><div class="start-top"><h2>🚀 Langkah memulai</h2><span class="muted">' + n + ' dari ' + START_STEPS.length + '</span></div><div class="start-prog"><i style="width:' + (n / START_STEPS.length * 100) + '%"></i></div><ul class="start-steps">' +
+      START_STEPS.map(x => '<li class="' + (done[x.id] ? 'done' : '') + '"><span class="ck">' + (done[x.id] ? '✓' : '') + '</span><span class="lbl">' + esc(x.t) + '<small>' + esc(x.s) + '</small></span>' +
+        (done[x.id] ? '' : (x.skip ? '<button type="button" class="btn btn-sm btn-ghost" data-act="startSkip" data-id="' + x.id + '">Lewati</button>' : '') + '<button type="button" class="btn btn-sm' + (x === next ? ' btn-primary' : '') + '" data-act="startGo" data-id="' + x.id + '">Kerjakan</button>') + '</li>').join('') +
+      '</ul><div class="start-foot"><button type="button" class="tour-skip" data-act="startHide">Sembunyikan checklist</button></div></div>';
+}
+Object.assign(ACT, {
+  startGo(t) { const x = START_STEPS.find(y => y.id === t.dataset.id); if (x) { x.go(); } },
+  startSkip(t) { store.set(START_SKIP(t.dataset.id), '1'); drawStartCard(); },
+  startHide() { store.set(START_HIDE, '1'); drawStartCard(); toast('Checklist disembunyikan. Panduan tetap ada di Menu → Hubungi & Support.', 'ok'); },
+  startShow() { $('#menu').hidden = true; store.del(START_HIDE); go('dashboard'); }
+});
+
+/* =====================================================================
+   LATIHAN TRANSAKSI — tur praktik di layar Kasir sungguhan.
+   Pengguna menekan sendiri tombol yang disorot. Transaksi latihan tidak disimpan & tidak masuk laporan.
+   Bila toko belum punya produk, dipakai produk contoh sementara.
+   ===================================================================== */
+const PRACTICE = { on: false };
+const PRACTICE_SAMPLE = [
+  { id: -1, name: 'Kopi Susu', price: 12000, sku: 'CONTOH-1', type: 'barang', unit: 'gelas', stock: 50, track_stock: false, category: '', category_id: 0, barcode: '', min_stock: 0 },
+  { id: -2, name: 'Roti Bakar', price: 15000, sku: 'CONTOH-2', type: 'barang', unit: 'porsi', stock: 50, track_stock: false, category: '', category_id: 0, barcode: '', min_stock: 0 },
+  { id: -3, name: 'Es Teh', price: 5000, sku: 'CONTOH-3', type: 'barang', unit: 'gelas', stock: 50, track_stock: false, category: '', category_id: 0, barcode: '', min_stock: 0 },
+  { id: -4, name: 'Mi Goreng', price: 13000, sku: 'CONTOH-4', type: 'barang', unit: 'porsi', stock: 50, track_stock: false, category: '', category_id: 0, barcode: '', min_stock: 0 }
+];
+function practiceTx(body, c) {
+  const items = S.cart.map(l => ({ product_id: l.product_id, name: l.name, type: 'barang', qty: l.qty, price: l.price, subtotal: l.price * l.qty }));
+  return { id: 0, invoice_no: 'LATIHAN', date: nowWib(), user_id: S.user.id, cashier: S.user.full_name, customer_id: 0, customer: '', customer_addr: '', items, subtotal: c.sub, discount_type: body.discount_type, discount_value: body.discount_value, discount_amount: c.disc, tax_rate: ST().tax_rate || 0, tax_amount: c.tax, grand_total: c.grand, method: body.payment_method, amount_paid: body.payment_method === 'cash' ? body.amount_paid : c.grand, change: body.payment_method === 'cash' ? body.amount_paid - c.grand : 0, status: 'completed', note: '', invoice_eligible: false, practice: true };
+}
+const pFirst = () => PRACTICE.first || {};
+const PRACTICE_STEPS = [
+  { t: 'Ayo latihan transaksi! 👋', b: () => 'Kita latihan menjual 1 <b>' + esc(pFirst().name) + '</b>. Ikuti petunjuknya dan tekan sendiri tombolnya. Latihan ini <b>tidak disimpan</b> dan tidak masuk laporan.', btn: 'Mulai latihan' },
+  { t: () => 'Tekan produk ' + pFirst().name, b: 'Satu kali tekan = 1 barang masuk keranjang. Tekan lagi untuk menambah jumlah.', el: () => $('#grid .pcard[data-id="' + pFirst().id + '"]') || $('#grid .pcard'), done: () => S.cart.length > 0 },
+  { t: 'Buka keranjang, lalu tekan BAYAR', b: 'Keranjang berisi barang yang dibeli dan totalnya. Tekan bagian yang menyala sampai jendela pembayaran terbuka.', el: () => [$('#payBtn'), $('#cartBar button'), $('#paneCart')].find(e => e && tourVisible(e) && !e.disabled), done: () => !!$('#payGo') },
+  { t: 'Isi uang yang diterima', b: 'Ketik uang dari pembeli, atau tekan tombol nominal cepat. Kembalian dihitung otomatis. Untuk QRIS/transfer, pilih metodenya di atas.', el: () => $('#cashBox') && tourVisible($('#cashBox')) ? $('#cashBox') : $('.modal #payGo'), done: () => { const g = $('#payGo'); return !g || (g && !g.disabled && (moneyVal(($('#paid') || {}).value || '0') > 0 || ($('#cashBox') && $('#cashBox').hidden))); }, soft: true },
+  { t: 'Tekan tombol bayar', b: 'Transaksi tersimpan, stok berkurang, dan struk langsung dibuat. (Di latihan ini tidak ada yang disimpan.)', el: () => $('#payGo'), done: () => !!$('#newTx') },
+  { t: 'Berhasil! Ini struk pertama Anda 🎉', b: 'Struk bisa dicetak ke printer Bluetooth atau dikirim ke WhatsApp pembeli. Transaksi latihan ini tidak disimpan, jadi laporan toko tetap bersih.', el: () => $('#rw') || $('.done-head'), btn: 'Selesai latihan', end: true }
+];
+function startPractice() {
+  if ($('#coachP')) { return; }
+  while (modals.length) { modals[modals.length - 1].close(); }
+  PRACTICE.saved = { products: S.products, cart: S.cart };
+  const own = (S.products || []).filter(p => p.id > 0 && String(p.sku || '').toUpperCase() !== 'ONGKIR' && (!p.track_stock || p.stock > 0));
+  PRACTICE.sample = !own.length;
+  if (PRACTICE.sample) { S.products = PRACTICE_SAMPLE.map(p => Object.assign({}, p)); }
+  S.cart = []; PRACTICE.first = PRACTICE.sample ? S.products[0] : own[0]; PRACTICE.on = true; PRACTICE.i = 0; window.__tourOn = true;
+  const root = document.createElement('div'); root.id = 'coachP';
+  root.innerHTML = '<div class="cp-b"></div><div class="cp-b"></div><div class="cp-b"></div><div class="cp-b"></div><div class="tour-hole cp-hole" hidden></div><div class="tour-tip cp-tip"></div><div class="cp-flag">🧪 Mode latihan — ' + (PRACTICE.sample ? 'produk contoh, ' : '') + 'tidak disimpan</div>';
+  document.body.appendChild(root);
+  go('kasir'); setTimeout(() => practiceShow(0), 380);
+  PRACTICE.timer = setInterval(practiceTick, 250);
+  addEventListener('resize', practicePlace);
+}
+function practiceEnd(finished) {
+  clearInterval(PRACTICE.timer); removeEventListener('resize', practicePlace);
+  const r = $('#coachP'); if (r) { r.remove(); }
+  while (modals.length) { modals[modals.length - 1].close(); }
+  if (PRACTICE.saved) { S.products = PRACTICE.saved.products; S.cart = PRACTICE.saved.cart || []; PRACTICE.saved = null; }
+  PRACTICE.on = false; window.__tourOn = false;
+  if (finished) { store.set(START_TRX, '1'); }
+  if (S.view === 'kasir' && $('#grid')) { renderCatalog(); renderCart(); }
+  if (finished && S.user && S.user.role === 'admin') { go('dashboard'); toast('✓ Latihan selesai. Anda siap melayani pembeli!', 'ok'); }
+}
+function practiceShow(i) {
+  PRACTICE.i = i; const s = PRACTICE_STEPS[i], tip = $('#coachP .cp-tip'); if (!s || !tip) { return; }
+  const total = PRACTICE_STEPS.length, tt = typeof s.t === 'function' ? s.t() : s.t, bb = typeof s.b === 'function' ? s.b() : s.b;
+  tip.innerHTML = '<div class="tour-top"><span class="muted">Latihan transaksi</span><span class="muted">' + (i + 1) + '/' + total + '</span></div><h3>' + esc(tt) + '</h3><p>' + bb + '</p>' +
+    '<div class="tour-foot">' + (s.end ? '<span></span>' : '<button type="button" class="tour-skip" data-p="skip">Lewati latihan</button>') + '<span class="grow"></span>' +
+    (s.btn ? '<button type="button" class="btn btn-primary" data-p="next">' + esc(s.btn) + '</button>' : s.soft ? '<button type="button" class="btn btn-sm" data-p="next">Lanjut</button>' : '<span class="cp-wait">👆 Tekan bagian yang menyala</span>') + '</div>';
+  const nx = tip.querySelector('[data-p="next"]'); if (nx) { nx.onclick = () => { if (s.end) { practiceEnd(true); } else { practiceShow(i + 1); } }; }
+  const sk = tip.querySelector('[data-p="skip"]'); if (sk) { sk.onclick = () => practiceEnd(false); }
+  PRACTICE.target = null; practicePlace();
+}
+function practiceTick() {
+  if (!PRACTICE.on) { return; }
+  const s = PRACTICE_STEPS[PRACTICE.i]; if (!s) { return; }
+  if (s.done && s.done()) {
+    // lompati langkah yang sudah terpenuhi sendiri (mis. HP lebar: tombol Bayar langsung terlihat)
+    let j = PRACTICE.i + 1; while (PRACTICE_STEPS[j] && PRACTICE_STEPS[j].done && PRACTICE_STEPS[j].done() && !PRACTICE_STEPS[j].soft) { j++; }
+    practiceShow(j); return;
+  }
+  practicePlace();
+}
+function practicePlace() {
+  const root = $('#coachP'); if (!root) { return; }
+  const s = PRACTICE_STEPS[PRACTICE.i], tip = $('.cp-tip', root), hole = $('.cp-hole', root), bs = root.querySelectorAll('.cp-b');
+  const el = s && s.el ? s.el() : null, W = innerWidth, H = innerHeight, tw = Math.min(380, W - 24);
+  tip.style.width = tw + 'px';
+  if (!el || !tourVisible(el)) {
+    hole.hidden = true; Object.assign(bs[0].style, { left: 0, top: 0, width: W + 'px', height: H + 'px' }); [1, 2, 3].forEach(k => Object.assign(bs[k].style, { width: 0, height: 0 }));
+    bs[0].classList.add('dim'); tip.style.left = Math.round((W - tw) / 2) + 'px'; tip.style.top = Math.max(12, Math.round((H - tip.offsetHeight) / 2)) + 'px'; return;
+  }
+  bs[0].classList.remove('dim');
+  if (el !== PRACTICE.target) { PRACTICE.target = el; const r0 = el.getBoundingClientRect(); if (r0.top < 60 || r0.bottom > H - 60) { el.scrollIntoView({ block: 'center', behavior: 'instant' }); } }
+  const r = el.getBoundingClientRect(), p = 6, x = Math.max(0, r.left - p), y = Math.max(0, r.top - p), w = Math.min(W, r.right + p) - x, h = Math.min(H, r.bottom + p) - y;
+  hole.hidden = false; hole.classList.toggle('pulse', !s.btn);
+  Object.assign(hole.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  // empat penghalang di sekeliling bagian yang disorot: hanya bagian itu yang bisa disentuh (atau tidak ada sama sekali di langkah bertombol)
+  Object.assign(bs[0].style, { left: 0, top: 0, width: W + 'px', height: y + 'px' });
+  Object.assign(bs[1].style, { left: 0, top: y + h + 'px', width: W + 'px', height: Math.max(0, H - y - h) + 'px' });
+  Object.assign(bs[2].style, { left: 0, top: y + 'px', width: x + 'px', height: h + 'px' });
+  Object.assign(bs[3].style, { left: x + w + 'px', top: y + 'px', width: Math.max(0, W - x - w) + 'px', height: h + 'px' });
+  hole.style.pointerEvents = s.btn ? 'auto' : 'none';
+  const th = tip.offsetHeight, below = y + h + 12, above = y - 12 - th;
+  tip.style.top = Math.round(below + th <= H - 8 ? below : above >= 8 ? above : Math.max(8, H - th - 8)) + 'px';
+  tip.style.left = Math.round(Math.min(Math.max(12, r.left + r.width / 2 - tw / 2), W - tw - 12)) + 'px';
+}
 
 /* ---------- daftar layar ---------- */
 Object.assign(VIEWS, {
