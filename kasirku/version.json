@@ -1,4 +1,4 @@
 {
-  "version": "1.5.18",
-  "notes": "Akun pemilik (Google/email) untuk reset password admin bila lupa · Lupa password? di layar masuk · Hapus akun · langkah Hubungkan akun pemilik di panduan toko"
+  "version": "1.5.19",
+  "notes": "Pesan yang jelas bila login Google gagal"
 }

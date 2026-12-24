@@ -62,6 +62,8 @@ jobs:
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pinapos.jks"
             echo "PINAPOS_KEYSTORE_FILE=$RUNNER_TEMP/pinapos.jks" >> "$GITHUB_ENV"
             echo "Memakai kunci tanda tangan tetap."
+            # sidik jari sertifikat (publik) untuk dicocokkan di Firebase -> Android app
+            keytool -list -v -keystore "$RUNNER_TEMP/pinapos.jks" -storepass "$KS_PW" 2>/dev/null | grep -E "SHA1:|SHA256:" | sed "s/^/Sidik jari kunci APK: /" || true
           else
             echo "::warning::PINAPOS_KEYSTORE_B64 belum diisi; APK memakai kunci debug (update tidak bisa menimpa versi sebelumnya)."
           fi
