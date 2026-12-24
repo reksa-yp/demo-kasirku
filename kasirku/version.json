@@ -1,4 +1,4 @@
 {
-  "version": "1.5.14",
-  "notes": "Panduan awal kini berupa tur sorotan yang menunjuk langsung menu dan tombol di layar"
+  "version": "1.5.15",
+  "notes": "Aplikasi baru mulai dengan data kosong, checklist Langkah memulai di Dashboard, dan latihan transaksi yang dipandu (tidak masuk laporan)"
 }
