@@ -1,4 +1,4 @@
 {
-  "version": "1.5.15",
-  "notes": "Aplikasi baru mulai dengan data kosong, checklist Langkah memulai di Dashboard, dan latihan transaksi yang dipandu (tidak masuk laporan)"
+  "version": "1.5.16",
+  "notes": "Pilihan bahasa saat pertama dibuka: Indonesia atau English, bawaan mengikuti bahasa HP · Bahasa bisa diganti di Pengaturan dan menu akun"
 }
