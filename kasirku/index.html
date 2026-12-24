@@ -6569,12 +6569,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.18';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.19';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.19', d: '2026-12-25', items: ["Pesan yang jelas bila login Google gagal"] },
   { v: '1.5.18', d: '2026-12-25', items: ["Akun pemilik (Google/email) untuk reset password admin bila lupa", "Lupa password? di layar masuk", "Hapus akun", "langkah Hubungkan akun pemilik di panduan toko"] },
   { v: '1.5.17', d: '2026-12-24', items: ["Langkah memulai dipandu dengan sorotan di tiap langkah dan kembali ke Dashboard setelah selesai", "Tombol Simpan pengaturan selalu terlihat", "Perbaikan centang produk & password", "Centang hijau di checklist dan notifikasi sukses"] },
   { v: '1.5.16', d: '2026-12-24', items: ["Pilihan bahasa saat pertama dibuka: Indonesia atau English, bawaan mengikuti bahasa HP", "Bahasa bisa diganti di Pengaturan dan menu akun"] },
@@ -7656,7 +7657,11 @@ function googleAccount() {
       window.ksrGoogle = (tok, err) => {
         window.ksrGoogle = null;
         if (tok) { finish(tok); }
-        else if (err === 'cancel') { resolve(null); }
+        else if (/^cancel/.test(err || '')) {
+          // pengguna menutup pemilih akun, atau Google menolak tanpa pesan jelas (mis. layar izin OAuth masih mode Testing)
+          const why = String(err).split('|')[1] || '';
+          if (why && !/cancel/i.test(why)) { reject(new Error('Login Google gagal: ' + why)); } else { toast('Login Google dibatalkan. Bila Anda sudah memilih akun, kemungkinan pengaturan Google Cloud belum lengkap.', 'err'); resolve(null); }
+        }
         else { reject(new Error(/DEVELOPER|10:/.test(err || '') ? 'Login Google belum dikonfigurasi untuk aplikasi ini (SHA-1). Hubungi developer.' : err === 'noaccount' ? 'Tidak ada akun Google di HP ini. Tambahkan akun di Setelan HP, atau pakai email.' : 'Login Google gagal: ' + (err || ''))); }
       };
       try { KasirkuAndroid.googleSignIn(FB.client); } catch (e) { reject(e); }

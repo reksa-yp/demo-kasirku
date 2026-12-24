@@ -46,7 +46,7 @@ final class GoogleAuth {
 
                     @Override
                     public void onError(GetCredentialException e) {
-                        if (e instanceof GetCredentialCancellationException) { send(a, null, "cancel"); return; }
+                        if (e instanceof GetCredentialCancellationException) { send(a, null, "cancel|" + e.getMessage()); return; }
                         if (e instanceof NoCredentialException) { send(a, null, "noaccount"); return; }
                         send(a, null, e.getClass().getSimpleName() + ": " + e.getMessage());
                     }
