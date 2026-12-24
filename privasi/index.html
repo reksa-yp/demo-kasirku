@@ -35,13 +35,14 @@ footer{ color:var(--mut); font-size:13px; text-align:center; margin-top:34px; }
 <header><div class="w">
   <img src="../assets/pinapos.png" alt="">
   <h1>Kebijakan Privasi PinaPos</h1>
-  <p>Berlaku sejak 20 Desember 2026, diperbarui 23 Desember 2026 · Aplikasi kasir PinaPos (id.asker.pinapos) oleh ASKER</p>
+  <p>Berlaku sejak 20 Desember 2026, diperbarui 25 Desember 2026 · Aplikasi kasir PinaPos (id.asker.pinapos) oleh ASKER</p>
 </div></header>
 <main>
   <div class="sum"><b>Ringkasnya</b>
     <ul>
       <li>Data toko Anda (produk, transaksi, pelanggan, pesanan) <b>disimpan di perangkat Anda</b>. Developer tidak menerima data tersebut.</li>
       <li>PinaPos versi Google Play menampilkan <b>banner iklan dari Google AdMob</b>. Data toko Anda tidak pernah dikirim ke jaringan iklan. PinaPos tidak melacak lokasi dan <b>tidak menjual data</b> kepada siapa pun.</li>
+      <li>Bila pemilik toko <b>menghubungkan akun pemilik</b> (Google atau email), email dan nama akun disimpan di Firebase Authentication milik developer, hanya untuk mereset password admin. Akun bisa dihapus kapan saja.</li>
       <li>Data hanya dikirim ke luar perangkat bila Anda sendiri memintanya: berbagi struk ke WhatsApp, mencetak, menyimpan file, atau menyalakan sinkron antar perangkat.</li>
     </ul>
   </div>
@@ -65,11 +66,12 @@ footer{ color:var(--mut); font-size:13px; text-align:center; margin-top:34px; }
     <li><b>Sinkron antar perangkat (opsional).</b> Bila toko Anda diaktifkan untuk sinkron, perubahan data dikirim terenkripsi (HTTPS) ke database Supabase milik toko Anda, agar beberapa perangkat kasir di toko yang sama memakai data yang sama. Fitur pesan lewat link juga memakai database ini: pelanggan yang memesan mengirim nama, nomor HP, alamat, dan menu pesanannya ke database toko tersebut. Salinan pesanan dari link dihapus dari database 30 hari setelah masuk ke aplikasi.</li>
     <li><b>Iklan (versi Google Play).</b> Untuk menampilkan iklan, Google AdMob dapat mengumpulkan ID iklan perangkat, alamat IP, dan informasi perangkat (misalnya model dan versi Android) sesuai <a href="https://policies.google.com/technologies/partner-sites?hl=id">kebijakan Google</a>. Data toko seperti produk, transaksi, dan pelanggan <b>tidak</b> dibagikan ke AdMob. Anda bisa mengatur ulang atau menghapus ID iklan di Setelan Android → Google → Iklan. Iklan tidak tampil bila toko sudah membuka Sinkron atau selama masa bebas iklan.</li>
     <li><b>Kotak saran.</b> Bila Anda mengirim saran atau laporan masalah, isi pesan, kontak yang Anda tulis (opsional), serta info aplikasi & perangkat (bila dicentang: versi PinaPos, jenis HP, ukuran layar) dikirim ke formulir Google milik developer dan hanya dipakai untuk memperbaiki aplikasi. Data toko tidak ikut dikirim.</li>
+    <li><b>Akun pemilik (opsional).</b> Pemilik toko dapat menghubungkan akun Google atau email agar password admin bisa direset bila lupa. Untuk itu PinaPos memakai Firebase Authentication (Google) milik developer, yang menyimpan alamat email, nama, ID akun, dan (untuk login email) password akun dalam bentuk hash. Data toko <b>tidak</b> dikirim ke Firebase; di perangkat hanya disimpan ID akun, email, dan nama untuk mencocokkan pemilik. Akun kasir tidak memakai email. Data ini tidak dipakai untuk iklan dan tidak dijual.</li>
     <li><b>Dukung Developer.</b> Pembayaran diproses sepenuhnya oleh Google Play. PinaPos tidak pernah menerima nomor kartu, saldo, atau data pembayaran Anda.</li>
   </ul>
 
   <h2>4. Pihak ketiga</h2>
-  <p>PinaPos tidak memasang SDK analitik. Layanan pihak ketiga yang mungkin terlibat adalah Google Play (pemasangan, pembaruan, dan pembayaran), Google AdMob (iklan, khusus versi Google Play), Supabase (bila sinkron diaktifkan), dan aplikasi yang Anda pilih sendiri saat berbagi, misalnya WhatsApp.</p>
+  <p>PinaPos tidak memasang SDK analitik. Layanan pihak ketiga yang mungkin terlibat adalah Google Play (pemasangan, pembaruan, dan pembayaran), Google AdMob (iklan, khusus versi Google Play), Supabase (bila sinkron diaktifkan), Firebase Authentication dari Google (bila akun pemilik dihubungkan), dan aplikasi yang Anda pilih sendiri saat berbagi, misalnya WhatsApp.</p>
 
   <h2>5. Keamanan</h2>
   <p>Password kasir disimpan dalam bentuk hash, bukan teks asli. Koneksi sinkron memakai HTTPS, dan database toko dikunci sehingga hanya bisa diakses lewat fungsi aplikasi dengan kode toko. Kode toko tidak pernah dicantumkan di link pesan pelanggan. Kami menyarankan Anda segera mengganti password bawaan dan membuat backup secara berkala.</p>
@@ -78,6 +80,7 @@ footer{ color:var(--mut); font-size:13px; text-align:center; margin-top:34px; }
   <ul>
     <li>Data di perangkat tersimpan sampai Anda menghapusnya: lewat menu <b>Kosongkan data</b> di aplikasi, menghapus data aplikasi di Setelan Android, atau meng-uninstall PinaPos.</li>
     <li>Untuk menghapus data di database sinkron toko Anda, hubungi developer lewat email atau WhatsApp di bawah. Data akan dihapus paling lambat 30 hari setelah permintaan diterima.</li>
+    <li><b>Menghapus akun pemilik:</b> di aplikasi buka <b>Pengaturan → Akun pemilik → Hapus akun pemilik</b>, atau lewat halaman <a href="../hapus-akun/">Hapus akun PinaPos</a>. Akun langsung dihapus dari Firebase Authentication; data toko di perangkat tidak ikut terhapus.</li>
     <li>Pelanggan toko yang ingin datanya dihapus dapat meminta langsung kepada pemilik toko, yang dapat menghapusnya di menu Pelanggan.</li>
   </ul>
 

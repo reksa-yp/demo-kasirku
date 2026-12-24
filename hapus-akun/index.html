@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 ASKER. All rights reserved. Powered by ASKER. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="ASKER">
+<title>Hapus Akun PinaPos</title>
+<meta name="description" content="Hapus akun pemilik PinaPos (akun Google atau email yang dihubungkan ke aplikasi kasir PinaPos).">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../assets/pinapos.png">
+<style>
+:root{ --bg:#f6f4ec; --card:#fff; --ink:#1b2a22; --mut:#5a665e; --line:#e1ddd0; --brand:#1f6f43; --bar:#173a2a; --acc:#f2b705; --err:#c0392b; }
+@media (prefers-color-scheme:dark){ :root{ --bg:#0d130f; --card:#151d18; --ink:#e9f1ec; --mut:#9aaba1; --line:#27352d; --brand:#5cc28a; } }
+*{ box-sizing:border-box; }
+body{ margin:0; font:16px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+header{ background:var(--bar); color:#fff; padding:30px 18px 26px; }
+header .w, main{ max-width:620px; margin:0 auto; }
+header img{ width:48px; height:48px; vertical-align:middle; margin-right:10px; }
+h1{ font-size:26px; line-height:1.2; margin:12px 0 6px; }
+header p{ margin:0; color:#cfe3d8; }
+main{ padding:22px 18px 48px; }
+.card{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin:0 0 16px; }
+h2{ font-size:18px; margin:0 0 8px; color:var(--brand); }
+label{ display:block; margin:0 0 12px; } label span{ display:block; font-size:14px; font-weight:600; margin-bottom:4px; }
+input{ width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:var(--bg); color:var(--ink); }
+button{ font:inherit; font-weight:700; border-radius:10px; padding:11px 16px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; width:100%; }
+button.pri{ background:var(--brand); border-color:var(--brand); color:#fff; } button.danger{ background:var(--err); border-color:var(--err); color:#fff; }
+button:disabled{ opacity:.5; cursor:default; }
+.or{ display:flex; align-items:center; gap:10px; color:var(--mut); font-size:13px; margin:16px 0; } .or::before,.or::after{ content:''; flex:1; height:1px; background:var(--line); }
+.msg{ padding:10px 12px; border-radius:10px; margin:12px 0 0; font-size:15px; } .msg.err{ background:#fde7e5; color:#8f1d12; } .msg.ok{ background:#e2f5ea; color:#0f5f36; }
+ul{ padding-left:20px; margin:6px 0; } .mut{ color:var(--mut); font-size:14px; }
+#gbox{ display:flex; justify-content:center; min-height:44px; }
+a{ color:var(--brand); font-weight:600; }
+footer{ color:var(--mut); font-size:13px; text-align:center; margin-top:30px; }
+</style>
+</head>
+<body>
+<header><div class="w">
+  <img src="../assets/pinapos.png" alt="">
+  <h1>Hapus akun PinaPos</h1>
+  <p>Aplikasi kasir PinaPos (id.asker.pinapos) oleh ASKER</p>
+</div></header>
+<main>
+  <div class="card">
+    <h2>Yang dihapus</h2>
+    <ul>
+      <li>Akun pemilik yang Anda hubungkan ke PinaPos (Google atau email): email, nama, dan ID akun di Firebase Authentication.</li>
+    </ul>
+    <h2 style="margin-top:14px">Yang tidak ikut terhapus</h2>
+    <ul>
+      <li>Data toko di perangkat Anda (produk, transaksi, laporan, akun kasir). Hapus lewat menu <b>Kosongkan data</b> di aplikasi atau uninstall PinaPos.</li>
+      <li>Data di database sinkron toko: minta penghapusan ke developer lewat kontak di <a href="../privasi/">Kebijakan privasi</a> (paling lambat 30 hari).</li>
+    </ul>
+    <p class="mut" style="margin-bottom:0">Akun langsung dihapus dan tidak bisa dikembalikan. Setelah itu password admin tidak bisa lagi direset lewat akun. Bisa juga dihapus dari aplikasi: <b>Pengaturan → Akun pemilik → Hapus akun pemilik</b>.</p>
+  </div>
+
+  <div class="card" id="step1">
+    <h2>1. Masuk ke akun yang ingin dihapus</h2>
+    <div id="gbox"><span class="mut">Memuat tombol Google…</span></div>
+    <div class="or">atau dengan email</div>
+    <label><span>Email</span><input id="em" type="email" autocomplete="email" autocapitalize="none"></label>
+    <label><span>Password akun</span><input id="pw" type="password" autocomplete="current-password"></label>
+    <button class="pri" id="emGo">Masuk</button>
+    <div class="msg err" id="err1" hidden></div>
+  </div>
+
+  <div class="card" id="step2" hidden>
+    <h2>2. Konfirmasi penghapusan</h2>
+    <p>Akun: <b id="who"></b></p>
+    <label><span>Ketik <b>HAPUS</b> untuk konfirmasi</span><input id="cf" autocomplete="off" autocapitalize="characters"></label>
+    <button class="danger" id="del" disabled>Hapus akun permanen</button>
+    <div class="msg err" id="err2" hidden></div>
+  </div>
+
+  <div class="card" id="done" hidden>
+    <h2>✅ Akun dihapus</h2>
+    <p style="margin-bottom:0">Akun pemilik Anda sudah dihapus dari PinaPos. Di aplikasi, kartu Akun pemilik akan tetap tampil terhubung sampai Anda menghubungkan akun baru atau menghapusnya dari Pengaturan; reset password lewat akun ini tidak akan berfungsi lagi.</p>
+  </div>
+
+  <footer>PinaPos · Support UMKM · Powered by ASKER · © 2026 ASKER · <a href="../privasi/">Kebijakan privasi</a></footer>
+</main>
+<script>
+const KEY = 'AIzaSyA0pTGXrkEj1PU0zxVoGuM6YYUcb00Y2HA', CLIENT = '962827478359-70lhgjmu24nl027pddk3nd3mhfnhhtt7.apps.googleusercontent.com';
+const ERR = { INVALID_LOGIN_CREDENTIALS: 'Email atau password salah.', INVALID_PASSWORD: 'Email atau password salah.', EMAIL_NOT_FOUND: 'Email atau password salah.', INVALID_EMAIL: 'Format email tidak valid.', TOO_MANY_ATTEMPTS_TRY_LATER: 'Terlalu banyak percobaan. Coba lagi nanti.', USER_DISABLED: 'Akun dinonaktifkan.', CREDENTIAL_TOO_OLD_LOGIN_AGAIN: 'Silakan masuk ulang lalu coba lagi.' };
+const $ = s => document.querySelector(s);
+let tok = null;
+async function call(path, body) {
+  let r, j = {};
+  try { r = await fetch('https://identitytoolkit.googleapis.com/v1/' + path + '?key=' + KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error('Tidak dapat terhubung. Periksa internet Anda.'); }
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const c = String((j.error && j.error.message) || '').split(' ')[0].split(':')[0]; throw new Error(ERR[c] || ('Gagal: ' + (c || r.status))); }
+  return j;
+}
+function signed(r) { tok = r.idToken; $('#who').textContent = r.email || r.displayName || 'akun Google'; $('#step1').hidden = true; $('#step2').hidden = false; $('#cf').focus(); }
+function err(id, m) { const e = $(id); e.textContent = m; e.hidden = !m; }
+$('#emGo').onclick = async () => {
+  err('#err1', ''); const b = $('#emGo'); b.disabled = true;
+  try { signed(await call('accounts:signInWithPassword', { email: $('#em').value.trim(), password: $('#pw').value, returnSecureToken: true })); }
+  catch (e) { err('#err1', e.message); } finally { b.disabled = false; }
+};
+$('#cf').oninput = e => { $('#del').disabled = e.target.value.trim().toUpperCase() !== 'HAPUS'; };
+$('#del').onclick = async () => {
+  err('#err2', ''); const b = $('#del'); b.disabled = true;
+  try { await call('accounts:delete', { idToken: tok }); $('#step2').hidden = true; $('#done').hidden = false; }
+  catch (e) { err('#err2', e.message); b.disabled = false; }
+};
+const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+sc.onload = () => {
+  google.accounts.id.initialize({ client_id: CLIENT, ux_mode: 'popup', callback: async r => {
+    err('#err1', '');
+    try { signed(await call('accounts:signInWithIdp', { postBody: 'id_token=' + encodeURIComponent(r.credential) + '&providerId=google.com', requestUri: location.origin, returnSecureToken: true })); }
+    catch (e) { err('#err1', e.message); }
+  } });
+  const box = $('#gbox'); box.innerHTML = '';
+  google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: Math.min(320, box.offsetWidth || 300), locale: 'id' });
+};
+sc.onerror = () => { $('#gbox').innerHTML = '<span class="mut">Tombol Google tidak dapat dimuat. Gunakan email, atau hapus dari aplikasi.</span>'; };
+document.head.appendChild(sc);
+</script>
+</body>
+</html>
