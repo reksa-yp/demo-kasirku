@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Generator Kode Support</title>
+<title>Generator Kode PinaPos</title>
 <style>
 :root{--g:#2f7d3b;--gd:#256330;--y:#f2b705;--bg:#f4f7f3;--card:#fff;--tx:#1b2a1e;--mu:#5c6b5f;--ln:#dce5dc;--err:#b3261e}
 @media(prefers-color-scheme:dark){:root{--bg:#111712;--card:#1a221b;--tx:#e8efe8;--mu:#9bad9e;--ln:#2b372c;--err:#ff8a80}}
@@ -45,11 +45,20 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
 .link{background:none;border:0;color:var(--mu);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:0}
 .note{color:var(--mu);font-size:12.5px;text-align:center;margin-top:18px;line-height:1.6}
 [hidden]{display:none!important}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 14px;padding:4px;border-radius:12px;background:var(--card);border:1px solid var(--ln)}
+.tabs button{padding:10px;border:0;border-radius:9px;background:transparent;color:var(--mu);font:inherit;font-weight:700;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--g);color:#fff}
+.fld{display:block;margin:0 0 12px}
+.fld input,.fld textarea{width:100%;padding:11px 12px;font:inherit;font-size:15px;border:1.5px solid var(--ln);border-radius:10px;background:transparent;color:var(--tx);text-transform:none;letter-spacing:0}
+.fld textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all;resize:vertical}
+.fld input:focus,.fld textarea:focus{outline:2px solid var(--g);border-color:var(--g)}
+.mono{font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;padding:10px 12px;border:1px dashed var(--ln);border-radius:10px;margin:0 0 10px;user-select:all}
+.hint{color:var(--mu);font-size:13px;margin:0 0 12px;line-height:1.55}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><div class="mark">K</div><div><h1>Generator Kode Support</h1><div class="sub">PinaPos &amp; CuciAja · Powered by ASKER</div></div></header>
+  <header><div class="mark">K</div><div><h1>Generator Kode</h1><div class="sub">PinaPos &amp; CuciAja · Powered by ASKER</div></div></header>
   <button type="button" class="btn full" id="install" hidden style="margin-bottom:14px">⬇ Pasang sebagai aplikasi</button>
 
   <div class="card" id="lockCard">
@@ -62,6 +71,8 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
   </div>
 
 <div id="main" hidden>
+  <div class="tabs" id="tabs"><button type="button" data-tab="sup" aria-pressed="true">Kode Support</button><button type="button" data-tab="sam" aria-pressed="false">Kode Sambung</button></div>
+  <div id="tabSup">
   <div class="card">
     <label class="lb">Aplikasi</label>
     <div class="seg" id="seg"><button type="button" data-app="pinapos" aria-pressed="true">PinaPos</button><button type="button" data-app="cuciaja" aria-pressed="false">CuciAja</button></div>
@@ -83,7 +94,44 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
     <div id="hist"></div>
   </div>
 
-  <p class="note">Kode hanya berlaku untuk perangkat dengan ID tersebut dan aplikasi yang dipilih.<br>Kunci pembuat kode tersimpan terenkripsi; setelah dibuka, ia diingat di perangkat ini saja.</p>
+  </div>
+
+  <div id="tabSam" hidden>
+  <div class="card">
+    <h2>Kode sambung resmi PinaPos</h2>
+    <p class="hint">Sinkron di PinaPos (web, PC, HP) hanya bisa dibuka dengan kode yang ditandatangani di sini. Orang lain tidak bisa membuat kode sendiri walaupun punya database sendiri.</p>
+    <div id="snNeedPw" hidden><p class="hint"><b>Masukkan password generator sekali lagi</b> untuk mengaktifkan kode sambung di perangkat ini.</p>
+      <label class="fld"><input id="snPw" type="password" autocomplete="current-password" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
+      <div class="err" id="snPwErr" hidden></div><button type="button" class="btn p full" id="snPwGo">Aktifkan</button></div>
+    <div id="snForm">
+    <label class="fld"><span class="lb">Nama toko (catatan)</span><input id="snName" type="text" autocomplete="off" placeholder="mis. Toko Berkah Jaya"></label>
+    <label class="fld"><span class="lb">Kode sambung lama (opsional, untuk toko yang sudah tersambung)</span><textarea id="snOld" rows="2" placeholder="PNP1.…"></textarea></label>
+    <label class="fld"><span class="lb">Alamat server (Project URL)</span><input id="snUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"></label>
+    <label class="fld"><span class="lb">Kunci akses publik (anon / publishable key)</span><input id="snKey" type="text" autocomplete="off" spellcheck="false" placeholder="sb_publishable_… atau eyJ…"></label>
+    <label class="fld"><span class="lb">Kode toko (kosongkan untuk toko baru)</span><input id="snStore" type="text" autocomplete="off" spellcheck="false" placeholder="otomatis dibuat"></label>
+    <div class="err" id="snErr" hidden></div>
+    <button type="button" class="btn p full" id="snGo">Buat kode sambung</button>
+    <p class="hint" style="margin:10px 0 0">Jangan pernah memasukkan kunci rahasia (service_role / secret key).</p>
+    </div>
+  </div>
+  <div class="card" id="snRes" hidden>
+    <div class="for" id="snFor" style="color:var(--mu);font-size:13px;margin-bottom:6px"></div>
+    <div class="mono" id="snCode"></div>
+    <div class="row"><button type="button" class="btn" id="snCopy">Salin kode</button><button type="button" class="btn p" id="snShare">Kirim ke pelanggan</button></div>
+  </div>
+  <div class="card" id="snHistCard" hidden>
+    <h2>Riwayat kode sambung <button type="button" class="link" id="snClear">Hapus semua</button></h2>
+    <div id="snHist"></div>
+  </div>
+  <div class="card">
+    <h2>Kunci pemeriksa (publik)</h2>
+    <p class="hint">Kunci ini dipasang di aplikasi PinaPos untuk memeriksa kode. Aman dibagikan ke developer. Kunci penandatangannya sendiri tidak pernah keluar dari aplikasi ini dan sama di semua perangkat yang memakai password generator yang sama.</p>
+    <div class="mono" id="pubKey">…</div>
+    <button type="button" class="btn full" id="pubCopy">Salin kunci pemeriksa</button>
+  </div>
+  </div>
+
+  <p class="note" id="supNote">Kode hanya berlaku untuk perangkat dengan ID tersebut dan aplikasi yang dipilih.<br>Kunci pembuat kode tersimpan terenkripsi; setelah dibuka, ia diingat di perangkat ini saja.</p>
   <p class="note" style="margin-top:6px"><button type="button" class="link" id="lock">Kunci aplikasi</button></p>
 </div></div>
 <script>
@@ -198,7 +246,7 @@ function unlockWith(pw) {
     .catch(function () { return null; });
 }
 function openMain() { $('#lockCard').hidden = true; $('#main').hidden = false; }
-function lockApp() { store.set('gen_secret', ''); SUP_SECRET = ''; $('#main').hidden = true; $('#lockCard').hidden = false; $('#pw').value = ''; $('#res').hidden = true; }
+function lockApp() { store.set('gen_secret', ''); store.set('gen_sign', ''); SUP_SECRET = ''; SIGN = null; $('#snRes').hidden = true; $('#main').hidden = true; $('#lockCard').hidden = false; $('#pw').value = ''; $('#res').hidden = true; }
 function doUnlock() {
   var err = $('#pwErr'), btn = $('#pwGo'); err.hidden = true;
   if (!(window.crypto && crypto.subtle)) { err.textContent = 'Buka lewat alamat https:// (atau pasang sebagai aplikasi) agar bisa dipakai.'; err.hidden = false; return; }
@@ -206,13 +254,131 @@ function doUnlock() {
   unlockWith(supNorm($('#pw').value)).then(function (sec) {
     btn.disabled = false; btn.textContent = 'Buka';
     if (!sec) { err.textContent = 'Password salah.'; err.hidden = false; return; }
-    SUP_SECRET = sec; store.set('gen_secret', sec); $('#pw').value = ''; openMain();
+    SUP_SECRET = sec; store.set('gen_secret', sec); var pw = supNorm($('#pw').value); $('#pw').value = '';
+    seedFromPw(pw).then(function (seed) { store.set('gen_sign', seed); SIGN = null; if (!$('#tabSam').hidden) { setTab('sam'); } }).catch(function () {});
+    openMain();
   });
 }
 $('#pwGo').onclick = doUnlock;
 $('#pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') { doUnlock(); } });
 $('#lock').onclick = lockApp;
 (function () { var s = store.get('gen_secret'); if (s && chkOf(s) === CHK) { SUP_SECRET = s; openMain(); } })();
+
+/* ================= KODE SAMBUNG RESMI (tanda tangan ECDSA P-256) =================
+   Kunci penanda tangan diturunkan dari PASSWORD generator (PBKDF2 "PNP-SIGN-1"), bukan dari rahasia kode support
+   (rahasia itu ikut tertanam di aplikasi). Jadi sama di semua perangkat yang dibuka dengan password yang sama,
+   dan aplikasi PinaPos hanya menyimpan kunci publiknya. */
+var EC_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFFn, EC_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551n, EC_A = EC_P - 3n;
+var EC_G = [0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296n, 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5n];
+function ecMod(a, m) { return ((a % m) + m) % m; }
+function ecInv(a, m) { var r0 = ecMod(a, m), r1 = m, s0 = 1n, s1 = 0n, q, t; while (r1) { q = r0 / r1; t = r0 - q * r1; r0 = r1; r1 = t; t = s0 - q * s1; s0 = s1; s1 = t; } return ecMod(s0, m); }
+function ecAdd(p1, p2) {
+  if (!p1) { return p2; } if (!p2) { return p1; }
+  var l;
+  if (p1[0] === p2[0]) { if (ecMod(p1[1] + p2[1], EC_P) === 0n) { return null; } l = ecMod((3n * p1[0] * p1[0] + EC_A) * ecInv(2n * p1[1], EC_P), EC_P); }
+  else { l = ecMod((p2[1] - p1[1]) * ecInv(p2[0] - p1[0], EC_P), EC_P); }
+  var x3 = ecMod(l * l - p1[0] - p2[0], EC_P); return [x3, ecMod(l * (p1[0] - x3) - p1[1], EC_P)];
+}
+function ecMul(k, pt) { var r = null, q = pt; while (k > 0n) { if (k & 1n) { r = ecAdd(r, q); } q = ecAdd(q, q); k >>= 1n; } return r; }
+function b64u(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); } return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function b64uStr(str) { return b64u(new TextEncoder().encode(str)); }
+function unb64uStr(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) { s += '='; } var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) { a[i] = b.charCodeAt(i); } return new TextDecoder().decode(a); }
+function be32(v) { var o = new Uint8Array(32); for (var i = 31; i >= 0; i--) { o[i] = Number(v & 255n); v >>= 8n; } return o; }
+var SIGN = null;   // { priv: CryptoKey, pub: 'PNPK1.x.y' }
+function seedFromPw(pw) {
+  var s = crypto.subtle;
+  return s.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits'])
+    .then(function (km) { return s.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('PNP-SIGN-1'), iterations: 250000, hash: 'SHA-256' }, km, 256); })
+    .then(function (bits) { return Array.prototype.map.call(new Uint8Array(bits), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+}
+function signKey() {
+  if (SIGN) { return Promise.resolve(SIGN); }
+  var s = crypto.subtle, seed = store.get('gen_sign') || '';
+  if (!/^[0-9a-f]{64}$/.test(seed)) { return Promise.reject(new Error('NOSEED')); }
+  var h = new Uint8Array(32); for (var i = 0; i < 32; i++) { h[i] = parseInt(seed.substr(i * 2, 2), 16); }
+  return Promise.resolve(h.buffer)
+    .then(function (h) {
+      var d = 0n; new Uint8Array(h).forEach(function (b) { d = (d << 8n) | BigInt(b); }); d = ecMod(d, EC_N - 1n) + 1n;
+      var Q = ecMul(d, EC_G), jwk = { kty: 'EC', crv: 'P-256', d: b64u(be32(d)), x: b64u(be32(Q[0])), y: b64u(be32(Q[1])), ext: true };
+      return s.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']).then(function (priv) {
+        SIGN = { priv: priv, pub: 'PNPK1.' + jwk.x + '.' + jwk.y }; return SIGN;
+      });
+    });
+}
+function rnd(n) { var a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(n)), o = ''; for (var i = 0; i < n; i++) { o += a[b[i] % a.length]; } return o; }
+function makeCode(cfg) {
+  return signKey().then(function (k) {
+    var head = 'PNP2.' + b64uStr(JSON.stringify({ u: cfg.url, k: cfg.key, s: cfg.store, n: cfg.name || '', t: new Date().toISOString().slice(0, 10) }));
+    return crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k.priv, new TextEncoder().encode(head)).then(function (sig) { return head + '.' + b64u(new Uint8Array(sig)); });
+  });
+}
+function snHist() { try { return JSON.parse(store.get('gen_sn_hist') || '[]'); } catch (e) { return []; } }
+function snSaveHist(h) { store.set('gen_sn_hist', JSON.stringify(h.slice(0, 50))); }
+var snLast = null;
+function snShow(x) {
+  snLast = x; $('#snFor').textContent = 'Kode sambung untuk ' + (x.name || 'toko') + (x.isNew ? ' (toko baru)' : '');
+  $('#snCode').textContent = x.code; $('#snRes').hidden = false;
+}
+function snRender() {
+  var h = snHist(), box = $('#snHist'); box.innerHTML = ''; $('#snHistCard').hidden = !h.length;
+  h.forEach(function (x) {
+    var d = document.createElement('div'); d.className = 'h';
+    var l = document.createElement('div'); l.innerHTML = '<b></b><br><small></small>';
+    l.querySelector('b').textContent = x.name || '(tanpa nama)'; l.querySelector('small').textContent = x.host + ' · ' + x.t;
+    d.appendChild(l); d.onclick = function () { snShow(x); window.scrollTo(0, 0); }; box.appendChild(d);
+  });
+}
+$('#snOld').addEventListener('input', function () {
+  var v = $('#snOld').value.trim(); if (v.indexOf('PNP1.') !== 0 && v.indexOf('PNP2.') !== 0) { return; }
+  try { var j = JSON.parse(unb64uStr(v.slice(5).split('.')[0])); if (j.u) { $('#snUrl').value = j.u; } if (j.k) { $('#snKey').value = j.k; } if (j.s) { $('#snStore').value = j.s; } if (j.n && !$('#snName').value) { $('#snName').value = j.n; } } catch (e) {}
+});
+$('#snGo').onclick = function () {
+  var err = $('#snErr'), btn = $('#snGo'); err.hidden = true;
+  var url = $('#snUrl').value.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, ''), key = $('#snKey').value.trim(), st = $('#snStore').value.trim(), name = $('#snName').value.trim();
+  var bad = !/^https:\/\/[^\s\/]+$/.test(url) ? 'Alamat server harus diawali https:// (contoh https://xxxx.supabase.co).'
+    : key.length < 20 ? 'Kunci akses publik belum benar.'
+    : /service_role|sb_secret_/i.test(key) || (function () { try { return /"role"\s*:\s*"service_role"/.test(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return false; } })() ? 'Itu kunci RAHASIA. Pakai anon / publishable key.'
+    : st && !/^[A-Za-z0-9]{24,64}$/.test(st) ? 'Kode toko tidak valid (24–64 huruf/angka).' : '';
+  if (bad) { err.textContent = bad; err.hidden = false; return; }
+  var isNew = !st; if (isNew) { st = rnd(32); }
+  btn.disabled = true; btn.textContent = 'Menandatangani…';
+  makeCode({ url: url, key: key, store: st, name: name }).then(function (code) {
+    btn.disabled = false; btn.textContent = 'Buat kode sambung';
+    var n = new Date(), p = function (v) { return ('0' + v).slice(-2); };
+    var x = { name: name, host: url.replace(/^https:\/\//, ''), code: code, isNew: isNew, t: p(n.getDate()) + '/' + p(n.getMonth() + 1) + '/' + n.getFullYear() };
+    var h = snHist().filter(function (y) { return y.code !== code; }); h.unshift(x); snSaveHist(h); snRender(); snShow(x);
+  }, function () { btn.disabled = false; btn.textContent = 'Buat kode sambung'; err.textContent = 'Gagal membuat kode. Buka lewat https:// dan coba lagi.'; err.hidden = false; });
+};
+function copyText(t, btn, label) {
+  var ok = function () { btn.textContent = 'Tersalin ✓'; setTimeout(function () { btn.textContent = label; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(ok, function () { window.prompt('Salin:', t); }); } else { window.prompt('Salin:', t); }
+}
+$('#snCopy').onclick = function () { if (snLast) { copyText(snLast.code, $('#snCopy'), 'Salin kode'); } };
+$('#snShare').onclick = function () {
+  if (!snLast) { return; }
+  var text = 'Kode sambung PinaPos untuk ' + (snLast.name || 'toko Anda') + ':\n\n' + snLast.code + '\n\nCara pakai: buka PinaPos → Pengaturan → Sinkron data → tempel kode ini.' + (snLast.isNew ? ' HP pertama tekan "Buat toko baru & unggah data ini", HP lain tekan "Gabung".' : ' Tekan "Gabung".') + '\nKode ini kunci data toko, jangan dibagikan ke orang lain.';
+  if (navigator.share) { navigator.share({ text: text }).catch(function () {}); } else { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
+};
+$('#snClear').onclick = function () { if (window.confirm('Hapus semua riwayat kode sambung di perangkat ini?')) { snSaveHist([]); snRender(); } };
+$('#snPwGo').onclick = function () {
+  var err = $('#snPwErr'), btn = $('#snPwGo'), pw = supNorm($('#snPw').value); err.hidden = true;
+  btn.disabled = true; btn.textContent = 'Memeriksa…';
+  unlockWith(pw).then(function (sec) {
+    if (!sec) { btn.disabled = false; btn.textContent = 'Aktifkan'; err.textContent = 'Password salah.'; err.hidden = false; return; }
+    return seedFromPw(pw).then(function (seed) { store.set('gen_sign', seed); SIGN = null; $('#snPw').value = ''; btn.disabled = false; btn.textContent = 'Aktifkan'; setTab('sam'); });
+  });
+};
+$('#pubCopy').onclick = function () { if (SIGN) { copyText(SIGN.pub, $('#pubCopy'), 'Salin kunci pemeriksa'); } };
+function setTab(t) {
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tab') === t ? 'true' : 'false'); });
+  $('#tabSup').hidden = t !== 'sup'; $('#tabSam').hidden = t !== 'sam'; $('#supNote').hidden = t !== 'sup';
+  if (t === 'sam') {
+    signKey().then(function (k) { $('#pubKey').textContent = k.pub; $('#snNeedPw').hidden = true; $('#snForm').hidden = false; },
+      function (e) { if (e && e.message === 'NOSEED') { $('#snNeedPw').hidden = false; $('#snForm').hidden = true; $('#pubKey').textContent = '—'; } else { $('#pubKey').textContent = 'Tidak bisa dibuat di browser ini (butuh https://).'; } });
+    snRender();
+  }
+}
+Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) { b.onclick = function () { setTab(b.getAttribute('data-tab')); }; });
 
 var deferredInstall = null;
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredInstall = e; $('#install').hidden = false; });
