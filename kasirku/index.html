@@ -6569,12 +6569,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.20';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.21';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.21', d: '2026-12-25', items: ["Pesan login Google menampilkan sidik jari aplikasi untuk pengecekan"] },
   { v: '1.5.20', d: '2026-12-25', items: ["Login Google lebih andal: cara cadangan untuk HP yang menolak pemilih akun bawaan"] },
   { v: '1.5.19', d: '2026-12-25', items: ["Pesan yang jelas bila login Google gagal"] },
   { v: '1.5.18', d: '2026-12-25', items: ["Akun pemilik (Google/email) untuk reset password admin bila lupa", "Lupa password? di layar masuk", "Hapus akun", "langkah Hubungkan akun pemilik di panduan toko"] },
@@ -7663,7 +7664,7 @@ function googleAccount() {
           const why = String(err).split('|')[1] || '';
           if (why && !/cancel/i.test(why)) { reject(new Error('Login Google gagal: ' + why)); } else { toast('Login Google dibatalkan. Bila Anda sudah memilih akun, kemungkinan pengaturan Google Cloud belum lengkap.', 'err'); resolve(null); }
         }
-        else { reject(new Error(/DEVELOPER|10:/.test(err || '') ? 'Login Google belum dikonfigurasi untuk aplikasi ini (SHA-1). Hubungi developer.' : err === 'noaccount' ? 'Tidak ada akun Google di HP ini. Tambahkan akun di Setelan HP, atau pakai email.' : 'Login Google gagal: ' + (err || ''))); }
+        else { reject(new Error(/DEVELOPER|10:/.test(err || '') ? 'Login Google belum dikonfigurasi untuk aplikasi ini (SHA-1). Hubungi developer.' + (function () { try { const x = KasirkuAndroid.signSha1 && KasirkuAndroid.signSha1(); return x ? ' SHA-1 aplikasi ini: ' + x : ''; } catch (e) { return ''; } })() : err === 'noaccount' ? 'Tidak ada akun Google di HP ini. Tambahkan akun di Setelan HP, atau pakai email.' : 'Login Google gagal: ' + (err || ''))); }
       };
       try { KasirkuAndroid.googleSignIn(FB.client); } catch (e) { reject(e); }
       return;

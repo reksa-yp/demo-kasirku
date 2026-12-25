@@ -459,6 +459,10 @@ public class MainActivity extends Activity {
         }
 
         /** true = versi Google Play (tanpa update APK; dukungan lewat Google Play Billing). */
+        /** SHA-1 sertifikat yang menandatangani aplikasi yang sedang terpasang (data publik), untuk dicocokkan di Firebase. */
+        @JavascriptInterface
+        public String signSha1() { return GoogleAuth.signSha1(MainActivity.this); }
+
         @JavascriptInterface
         public void googleSignIn(final String clientId) {
             runOnUiThread(() -> GoogleAuth.signIn(MainActivity.this, clientId));

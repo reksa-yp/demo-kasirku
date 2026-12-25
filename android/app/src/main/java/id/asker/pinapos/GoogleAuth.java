@@ -101,6 +101,28 @@ final class GoogleAuth {
         }
     }
 
+    static String signSha1(MainActivity a) {
+        try {
+            android.content.pm.Signature[] sigs;
+            android.content.pm.PackageManager pm = a.getPackageManager();
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.SigningInfo si = pm.getPackageInfo(a.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+                sigs = si.hasMultipleSigners() ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
+            } else {
+                sigs = pm.getPackageInfo(a.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+            }
+            StringBuilder out = new StringBuilder();
+            for (android.content.pm.Signature sg : sigs) {
+                byte[] d = java.security.MessageDigest.getInstance("SHA-1").digest(sg.toByteArray());
+                if (out.length() > 0) { out.append(" , "); }
+                for (int i = 0; i < d.length; i++) { out.append(String.format("%02X", d[i])); if (i < d.length - 1) { out.append(':'); } }
+            }
+            return out.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private static void send(MainActivity a, String token, String err) {
         a.js("window.ksrGoogle && window.ksrGoogle(" + (token == null ? "null" : JSONObject.quote(token)) + "," + JSONObject.quote(err == null ? "" : err) + ")");
     }
