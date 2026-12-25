@@ -33,6 +33,10 @@ final class Store {
     private static final String[] PRODUCT_IDS = { "dukung_10000", "dukung_25000", "dukung_50000", "dukung_100000" };
     /** Produk sekali beli permanen (TIDAK di-consume): membuka Sinkron & Link Pesan untuk satu toko. */
     static final String SYNC_ID = "sinkron_toko";
+    /** Produk sekali beli yang bisa dibeli berulang: tiap pembelian = 1 jatah cabang (dicatat di data toko, lalu di-consume). */
+    static final String BRANCH_ID = "cabang_tambahan";
+    private static final Map<String, Purchase> BRANCH_WAIT = new HashMap<>();
+    private static boolean buyingBranch = false;
 
     private static BillingClient client;
     private static MainActivity act;
@@ -118,11 +122,58 @@ final class Store {
     }
 
     private static boolean isSync(Purchase p) { return p.getProducts().contains(SYNC_ID); }
+    private static boolean isBranch(Purchase p) { return p.getProducts().contains(BRANCH_ID); }
+    private static String orderOf(Purchase p) { return p.getOrderId() == null || p.getOrderId().isEmpty() ? p.getPurchaseToken() : p.getOrderId(); }
+
+    /** Catat dulu di halaman (window.ksrBranchGrant), consume setelah halaman memanggil branchConsume(order). */
+    private static void grantBranch(Purchase p) {
+        String order = orderOf(p);
+        BRANCH_WAIT.put(order, p);
+        if (act != null) { act.js("window.ksrBranchGrant && window.ksrBranchGrant(" + JSONObject.quote(order) + ")"); }
+    }
+
+    static void branchConsume(MainActivity a, String order) {
+        final Purchase p = BRANCH_WAIT.remove(order);
+        if (p == null || client == null) { return; }
+        client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(), (r, token) -> { });
+    }
+
+    private static void branchResult(String status, String msg) {
+        if (act != null) { act.js("window.ksrBranch && window.ksrBranch(" + JSONObject.quote(status) + "," + JSONObject.quote(msg) + ")"); }
+    }
+
+    static void branchInfo(MainActivity a) {
+        details(BRANCH_ID, pd -> {
+            ProductDetails.OneTimePurchaseOfferDetails o = pd == null ? null : pd.getOneTimePurchaseOfferDetails();
+            if (o == null || act == null) { return; }
+            try { act.js("window.ksrBranchInfo && window.ksrBranchInfo(" + new JSONObject().put("price", o.getFormattedPrice()) + ")"); } catch (Exception ignored) { }
+        });
+    }
+
+    static void buyBranch(final MainActivity a) {
+        details(BRANCH_ID, pd -> {
+            if (pd == null) { branchResult("fail", "Produk cabang belum tersedia di Google Play. Coba lagi nanti."); return; }
+            a.runOnUiThread(() -> {
+                buyingBranch = true;
+                BillingFlowParams p = BillingFlowParams.newBuilder()
+                        .setProductDetailsParamsList(Collections.singletonList(
+                                BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd).build()))
+                        .build();
+                BillingResult r = client.launchBillingFlow(a, p);
+                if (r.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { buyingBranch = false; checkPurchases(false); branchResult("fail", "Pembelian sebelumnya belum selesai diproses. Tunggu sebentar lalu coba lagi."); }
+                else if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) { buyingBranch = false; branchResult("fail", "Google Play menolak: " + r.getDebugMessage()); }
+            });
+        });
+    }
 
     private static void onPurchases(BillingResult r, List<Purchase> purchases) {
         int code = r.getResponseCode();
-        boolean sync = buyingSync;
-        buyingSync = false;
+        boolean sync = buyingSync, branch = buyingBranch;
+        buyingSync = false; buyingBranch = false;
+        if (branch) {
+            if (code == BillingClient.BillingResponseCode.USER_CANCELED) { branchResult("cancel", ""); return; }
+            if (code != BillingClient.BillingResponseCode.OK || purchases == null) { branchResult("fail", "Pembayaran tidak berhasil (" + r.getDebugMessage() + ")."); return; }
+        }
         if (code == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED && sync) { unlock("owned", ""); return; }
         if (code == BillingClient.BillingResponseCode.USER_CANCELED) { if (sync) { unlock("cancel", ""); } else { result("cancel", ""); } return; }
         if (code != BillingClient.BillingResponseCode.OK || purchases == null) {
@@ -132,6 +183,11 @@ final class Store {
         }
         for (Purchase p : purchases) {
             boolean s = isSync(p);
+            if (isBranch(p)) {
+                if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) { grantBranch(p); branchResult("ok", ""); }
+                else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) { branchResult("pending", ""); }
+                continue;
+            }
             if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
                 if (s) { acknowledge(p); unlock("ok", ""); } else { consume(p, true); }
             } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
@@ -153,7 +209,9 @@ final class Store {
             }
             boolean owned = false, pending = false;
             for (Purchase p : list) {
-                if (isSync(p)) {
+                if (isBranch(p)) {
+                    if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) { grantBranch(p); }   // belum di-consume: catat lagi (halaman tidak mencatat dobel)
+                } else if (isSync(p)) {
                     if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) { owned = true; acknowledge(p); }
                     else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) { pending = true; }
                 } else if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
@@ -205,18 +263,20 @@ final class Store {
 
     private interface WithDetails { void run(ProductDetails pd); }
 
-    private static void syncDetails(final WithDetails then) {
-        ProductDetails have = DETAILS.get(SYNC_ID);
+    private static void syncDetails(final WithDetails then) { details(SYNC_ID, then); }
+
+    private static void details(final String id, final WithDetails then) {
+        ProductDetails have = DETAILS.get(id);
         if (have != null) { then.run(have); return; }
         connect(() -> {
             List<QueryProductDetailsParams.Product> products = Collections.singletonList(
-                    QueryProductDetailsParams.Product.newBuilder().setProductId(SYNC_ID).setProductType(BillingClient.ProductType.INAPP).build());
+                    QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(BillingClient.ProductType.INAPP).build());
             client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(products).build(), (r, res) -> {
                 ProductDetails pd = null;
                 if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                    for (ProductDetails d : res.getProductDetailsList()) { if (SYNC_ID.equals(d.getProductId())) { pd = d; } }
+                    for (ProductDetails d : res.getProductDetailsList()) { if (id.equals(d.getProductId())) { pd = d; } }
                 }
-                if (pd != null) { DETAILS.put(SYNC_ID, pd); }
+                if (pd != null) { DETAILS.put(id, pd); }
                 then.run(pd);
             });
         });

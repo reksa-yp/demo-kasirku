@@ -93,4 +93,12 @@ final class Store {
     static void donate(MainActivity a, String productId) {
         a.js("window.ksrDonate && window.ksrDonate('fail','Tidak tersedia di versi ini.')");
     }
+
+    static void branchInfo(MainActivity a) { }
+
+    static void buyBranch(MainActivity a) {
+        a.js("window.ksrBranch && window.ksrBranch('fail','Pembelian cabang tersedia di versi Google Play.')");
+    }
+
+    static void branchConsume(MainActivity a, String order) { }
 }
