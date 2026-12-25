@@ -1,4 +1,4 @@
 {
-  "version": "1.5.24",
-  "notes": "Multi Cabang: menu Cabang, stok dan transaksi per cabang, pilih cabang per HP, laporan per cabang/semua cabang, jatah cabang Rp 150.000 per cabang (Google Play)"
+  "version": "1.5.25",
+  "notes": "Multi Cabang: transfer stok antar cabang, perbandingan cabang di Dashboard, harga khusus per cabang"
 }
