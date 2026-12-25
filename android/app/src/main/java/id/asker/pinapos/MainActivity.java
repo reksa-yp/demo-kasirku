@@ -483,6 +483,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void buyUnlock() { Store.buyUnlock(MainActivity.this); }
 
+        /** Harga "cabang_tambahan". Hasil lewat window.ksrBranchInfo({price}). */
+        @JavascriptInterface
+        public void branchInfo() { Store.branchInfo(MainActivity.this); }
+
+        /** Beli 1 jatah cabang (versi Play). Hasil lewat window.ksrBranch dan window.ksrBranchGrant(order). */
+        @JavascriptInterface
+        public void buyBranch() { Store.buyBranch(MainActivity.this); }
+
+        /** Dipanggil halaman setelah pembelian cabang tercatat di data toko: produk di-consume agar bisa dibeli lagi. */
+        @JavascriptInterface
+        public void branchConsume(String order) { Store.branchConsume(MainActivity.this, order); }
+
         /** Pulihkan pembelian dari akun Google ini (tampilkan pesan). */
         @JavascriptInterface
         public void restorePurchases() { Store.restorePurchases(MainActivity.this); }
