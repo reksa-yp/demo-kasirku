@@ -100,9 +100,21 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
   <div class="card">
     <h2>Kode sambung resmi PinaPos</h2>
     <p class="hint">Sinkron di PinaPos (web, PC, HP) hanya bisa dibuka dengan kode yang ditandatangani di sini. Orang lain tidak bisa membuat kode sendiri walaupun punya database sendiri.</p>
-    <div id="snNeedPw" hidden><p class="hint"><b>Masukkan password generator sekali lagi</b> untuk mengaktifkan kode sambung di perangkat ini.</p>
-      <label class="fld"><input id="snPw" type="password" autocomplete="current-password" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
-      <div class="err" id="snPwErr" hidden></div><button type="button" class="btn p full" id="snPwGo">Aktifkan</button></div>
+    <div id="snNeedPw" hidden>
+      <p class="hint"><b>Aktifkan kode sambung di perangkat ini.</b> Kode sambung memakai <b>password khusus</b> (terpisah dari password generator).</p>
+      <div class="card" style="margin:0 0 12px;padding:14px">
+        <p class="hint" style="margin:0 0 10px"><b>Pertama kali?</b> Buat password acak, lalu <b>catat dan simpan baik-baik</b> (mis. di buku atau pengelola password). Password ini dipakai untuk mengaktifkan kode sambung di HP/PC lain.</p>
+        <button type="button" class="btn p full" id="snNew">Buat password baru</button>
+        <div id="snNewBox" hidden style="margin-top:12px"><div class="mono" id="snNewPw" style="font-size:20px;text-align:center;letter-spacing:2px"></div>
+          <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:0 0 10px"><input type="checkbox" id="snNewOk" style="margin-top:3px"> Saya sudah mencatat password ini. Tanpa password ini kode sambung tidak bisa dibuat di perangkat lain.</label>
+          <button type="button" class="btn p full" id="snNewGo" disabled>Pakai password ini</button></div>
+      </div>
+      <div class="card" style="margin:0;padding:14px">
+        <p class="hint" style="margin:0 0 10px"><b>Sudah punya password kode sambung?</b></p>
+        <label class="fld"><input id="snPw" type="password" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
+        <div class="err" id="snPwErr" hidden></div><button type="button" class="btn full" id="snPwGo">Aktifkan</button>
+      </div>
+    </div>
     <div id="snForm">
     <label class="fld"><span class="lb">Nama toko (catatan)</span><input id="snName" type="text" autocomplete="off" placeholder="mis. Toko Berkah Jaya"></label>
     <label class="fld"><span class="lb">Kode sambung lama (opsional, untuk toko yang sudah tersambung)</span><textarea id="snOld" rows="2" placeholder="PNP1.…"></textarea></label>
@@ -125,7 +137,7 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
   </div>
   <div class="card">
     <h2>Kunci pemeriksa (publik)</h2>
-    <p class="hint">Kunci ini dipasang di aplikasi PinaPos untuk memeriksa kode. Aman dibagikan ke developer. Kunci penandatangannya sendiri tidak pernah keluar dari aplikasi ini dan sama di semua perangkat yang memakai password generator yang sama.</p>
+    <p class="hint">Kunci ini dipasang di aplikasi PinaPos untuk memeriksa kode. Aman dibagikan ke developer. Kunci penandatangannya sendiri tidak pernah keluar dari aplikasi ini dan sama di semua perangkat yang memakai password kode sambung yang sama.</p>
     <div class="mono" id="pubKey">…</div>
     <button type="button" class="btn full" id="pubCopy">Salin kunci pemeriksa</button>
   </div>
@@ -254,9 +266,7 @@ function doUnlock() {
   unlockWith(supNorm($('#pw').value)).then(function (sec) {
     btn.disabled = false; btn.textContent = 'Buka';
     if (!sec) { err.textContent = 'Password salah.'; err.hidden = false; return; }
-    SUP_SECRET = sec; store.set('gen_secret', sec); var pw = supNorm($('#pw').value); $('#pw').value = '';
-    seedFromPw(pw).then(function (seed) { store.set('gen_sign', seed); SIGN = null; if (!$('#tabSam').hidden) { setTab('sam'); } }).catch(function () {});
-    openMain();
+    SUP_SECRET = sec; store.set('gen_secret', sec); $('#pw').value = ''; openMain();
   });
 }
 $('#pwGo').onclick = doUnlock;
@@ -265,8 +275,8 @@ $('#lock').onclick = lockApp;
 (function () { var s = store.get('gen_secret'); if (s && chkOf(s) === CHK) { SUP_SECRET = s; openMain(); } })();
 
 /* ================= KODE SAMBUNG RESMI (tanda tangan ECDSA P-256) =================
-   Kunci penanda tangan diturunkan dari PASSWORD generator (PBKDF2 "PNP-SIGN-1"), bukan dari rahasia kode support
-   (rahasia itu ikut tertanam di aplikasi). Jadi sama di semua perangkat yang dibuka dengan password yang sama,
+   Kunci penanda tangan diturunkan dari PASSWORD KODE SAMBUNG (PBKDF2 "PNP-SIGN-1"), bukan dari rahasia kode support
+   (rahasia itu ikut tertanam di aplikasi). Sama di semua perangkat yang memakai password yang sama,
    dan aplikasi PinaPos hanya menyimpan kunci publiknya. */
 var EC_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFFn, EC_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551n, EC_A = EC_P - 3n;
 var EC_G = [0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296n, 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5n];
@@ -360,12 +370,40 @@ $('#snShare').onclick = function () {
   if (navigator.share) { navigator.share({ text: text }).catch(function () {}); } else { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
 };
 $('#snClear').onclick = function () { if (window.confirm('Hapus semua riwayat kode sambung di perangkat ini?')) { snSaveHist([]); snRender(); } };
+/* Password kode sambung: 16 karakter acak (±80 bit), dibuat di perangkat ini dan hanya dicatat pengguna.
+   Kunci penanda tangan = PBKDF2(password). Bila PUB_EXPECT diisi, password yang salah langsung ditolak. */
+var PUB_EXPECT = '';
+function snActivate(pw) {
+  return seedFromPw(pw).then(function (seed) {
+    var prev = store.get('gen_sign'); store.set('gen_sign', seed); SIGN = null;
+    return signKey().then(function (k) {
+      if (PUB_EXPECT && k.pub !== PUB_EXPECT) { store.set('gen_sign', prev || ''); SIGN = null; return false; }
+      return true;
+    });
+  });
+}
+$('#snNew').onclick = function () {
+  var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(16)), o = '';
+  for (var i = 0; i < 16; i++) { o += A[r[i] & 31]; if (i % 4 === 3 && i < 15) { o += '-'; } }
+  $('#snNewPw').textContent = o; $('#snNewBox').hidden = false; $('#snNewOk').checked = false; $('#snNewGo').disabled = true;
+};
+$('#snNewOk').onchange = function () { $('#snNewGo').disabled = !$('#snNewOk').checked; };
+$('#snNewGo').onclick = function () {
+  var btn = $('#snNewGo'); btn.disabled = true; btn.textContent = 'Menyiapkan…';
+  snActivate(supNorm($('#snNewPw').textContent)).then(function (ok) {
+    btn.textContent = 'Pakai password ini';
+    if (!ok) { btn.disabled = false; window.alert('Kunci pemeriksa sudah terpasang di aplikasi. Pakai password kode sambung yang lama.'); return; }
+    $('#snNewBox').hidden = true; setTab('sam');
+  });
+};
 $('#snPwGo').onclick = function () {
   var err = $('#snPwErr'), btn = $('#snPwGo'), pw = supNorm($('#snPw').value); err.hidden = true;
+  if (pw.length < 12) { err.textContent = 'Password kode sambung belum lengkap.'; err.hidden = false; return; }
   btn.disabled = true; btn.textContent = 'Memeriksa…';
-  unlockWith(pw).then(function (sec) {
-    if (!sec) { btn.disabled = false; btn.textContent = 'Aktifkan'; err.textContent = 'Password salah.'; err.hidden = false; return; }
-    return seedFromPw(pw).then(function (seed) { store.set('gen_sign', seed); SIGN = null; $('#snPw').value = ''; btn.disabled = false; btn.textContent = 'Aktifkan'; setTab('sam'); });
+  snActivate(pw).then(function (ok) {
+    btn.disabled = false; btn.textContent = 'Aktifkan';
+    if (!ok) { err.textContent = 'Password kode sambung salah.'; err.hidden = false; return; }
+    $('#snPw').value = ''; setTab('sam');
   });
 };
 $('#pubCopy').onclick = function () { if (SIGN) { copyText(SIGN.pub, $('#pubCopy'), 'Salin kunci pemeriksa'); } };
