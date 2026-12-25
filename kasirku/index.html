@@ -4356,8 +4356,24 @@ function supDevId() {
 }
 const supCodeOk = v => { const c = supNorm(v); return c.length === 10 && c === supCodeFor(SUP_APP, supDevId()); };
 
+/* Toko yang sudah membayar (Sinkron aktif / beli cabang / bebas iklan berjalan) tidak diminta donasi lagi.
+   Pengguna lain melihatnya paling sering sekali per 3 hari, bukan setiap login. */
+const SUP_LAST_KEY = 'ksr_sup_last', SUP_EVERY_MS = 3 * 86400000;
+function supPaidStore() {
+  try {
+    if (SY() && SY().status().connected) { return true; }
+    if (PLAY && playSyncOk()) { return true; }
+    if ((ST().branch_slots || 1) > 1) { return true; }
+    if (typeof adUntil === 'function' && adUntil() > Date.now()) { return true; }
+  } catch (e) {}
+  return false;
+}
 function showSupportWelcome() {
   if (store.get(SUP_DONE_KEY) || !S.user || modals.length || window.__tourOn) { return; }
+  if (supPaidStore()) { return; }
+  const last = +(store.get(SUP_LAST_KEY) || 0);
+  if (last && Date.now() - last < SUP_EVERY_MS) { return; }
+  store.set(SUP_LAST_KEY, String(Date.now()));
   const okSaw = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
   const m = openModal({ title: 'Selamat datang di PinaPos', focus: '[data-later]', body: '', foot: ' ' });
   const body = m.$('.modal-body'), foot = m.$('.modal-foot');
@@ -6789,6 +6805,7 @@ const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err:
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.5.29', d: '2026-12-25', items: ["Pesan dukungan developer tidak muncul lagi untuk toko yang sudah membuka Sinkron atau membeli cabang, dan untuk yang lain paling sering 3 hari sekali"] },
   { v: '1.5.28', d: '2026-12-25', items: ["Jatah cabang berlaku juga di versi web dan PC; tambah jatah dibeli lewat aplikasi Google Play"] },
   { v: '1.5.27', d: '2026-12-25', items: ["Pesan WhatsApp ke developer bisa diubah, dengan pilihan cepat: Penawaran, Sinkron database, Tambah cabang"] },
   { v: '1.5.26', d: '2026-12-25', items: ["Tampilan Sinkron data lebih sederhana: nama layanan database tidak lagi ditampilkan"] },
