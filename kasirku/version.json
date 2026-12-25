@@ -1,4 +1,4 @@
 {
-  "version": "1.5.22",
-  "notes": "Ikon garis yang seragam dengan menu (Kotak Saran, Akun pemilik, Langkah memulai, pilihan bahasa, latihan, printer)"
+  "version": "1.5.23",
+  "notes": "Ikon di tampilan kosong (keranjang, daftar, restok) tidak lagi berupa kotak polos"
 }
