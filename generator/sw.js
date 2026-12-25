@@ -1,6 +1,6 @@
 /* Generator Kode Support - service worker: aplikasi tetap terbuka tanpa internet.
    Jaringan dulu (selalu versi terbaru saat online), cadangan dari cache saat offline. */
-const CACHE = 'pinapos-gen-v1';
+const CACHE = 'pinapos-gen-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
