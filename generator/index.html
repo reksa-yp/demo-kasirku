@@ -372,7 +372,7 @@ $('#snShare').onclick = function () {
 $('#snClear').onclick = function () { if (window.confirm('Hapus semua riwayat kode sambung di perangkat ini?')) { snSaveHist([]); snRender(); } };
 /* Password kode sambung: 16 karakter acak (±80 bit), dibuat di perangkat ini dan hanya dicatat pengguna.
    Kunci penanda tangan = PBKDF2(password). Bila PUB_EXPECT diisi, password yang salah langsung ditolak. */
-var PUB_EXPECT = '';
+var PUB_EXPECT = 'PNPK1.wE_UbOD_jD9ThXF5fmG64wFQLtAn9jqVKJ1mRlUUy9Q.sw3QKQXAP0ZZf9dhgT7HkN_MahrY4Z7hvvHg8F4xtzs';
 function snActivate(pw) {
   return seedFromPw(pw).then(function (seed) {
     var prev = store.get('gen_sign'); store.set('gen_sign', seed); SIGN = null;
