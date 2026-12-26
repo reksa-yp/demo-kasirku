@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('PinaDesktop', {
+  smokeKey: ipcRenderer.sendSync('smoke:key') || '',   // hanya terisi saat uji otomatis build
   read: () => { const r = ipcRenderer.sendSync('store:read'); if (!r.ok) { throw new Error(r.error); } return r.data; },
   write: text => ipcRenderer.sendSync('store:write', text),
   clear: () => ipcRenderer.sendSync('store:clear'),

@@ -6,6 +6,24 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 
+/* Kunci uji sekali pakai: hanya ada saat --smoke-test, supaya uji sinkron bisa memakai kode sambung resmi (PNP2). */
+const nodeCrypto = require('crypto');
+let TEST_KEY = null;
+function testKey() {
+  if (!TEST_KEY) {
+    const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const j = publicKey.export({ format: 'jwk' });
+    TEST_KEY = { pub: 'PNPK1.' + j.x + '.' + j.y, priv: privateKey };
+  }
+  return TEST_KEY;
+}
+exports.testPub = () => testKey().pub;
+const b64u = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function signCode(cfg) {
+  const head = 'PNP2.' + b64u(JSON.stringify({ u: cfg.url, k: cfg.key, s: cfg.store, n: 'Uji EXE' }));
+  return head + '.' + b64u(nodeCrypto.sign('sha256', Buffer.from(head), { key: testKey().priv, dsaEncoding: 'ieee-p1363' }));
+}
+
 /* tiruan kecil fungsi sinkron Supabase */
 function mockSupabase() {
   const events = [];
@@ -55,7 +73,9 @@ exports.run = function (win, store, dir, phase) {
       check('bisaMasuk', await wait("!!document.querySelector('#app:not([hidden]) #view *')"));
       if (phase === '1') {
         const mock = await mockSupabase();
-        const r = await js('window.KASIRKU_DEMO.sync.connect({url:' + JSON.stringify(mock.url) + ",key:'k'.repeat(40),mode:'create'}).then(x => !!x.code)");
+        const code = signCode({ url: mock.url, key: 'k'.repeat(40), store: 'S' + nodeCrypto.randomBytes(16).toString('hex') });
+        check('kodePalsuDitolak', await js("window.KASIRKU_DEMO.sync.verifyCode(" + JSON.stringify(code.slice(0, -3) + 'AAA') + ").then(v => v === null)"));
+        const r = await js('window.KASIRKU_DEMO.sync.connect({code:' + JSON.stringify(code) + ",mode:'create'}).then(x => !!x.code)");
         check('sinkron', r && mock.events.length > 0);
         await js('window.KASIRKU_DEMO.sync.setPaused(true);window.KASIRKU_DEMO.flush();1');
       } else {

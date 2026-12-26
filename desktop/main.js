@@ -82,6 +82,7 @@ function wireIpc() {
     try { e.returnValue = { ok: true, data: store.read() }; } catch (x) { e.returnValue = { ok: false, error: x.message }; }
   });
   ipcMain.on('store:write', (e, text) => { e.returnValue = fromApp(e) ? store.write(text) : { ok: false, error: 'ditolak' }; });
+  ipcMain.on('smoke:key', e => { e.returnValue = SMOKE && fromApp(e) ? require('./smoke').testPub() : ''; });
   ipcMain.on('store:clear', e => { try { if (fromApp(e)) { store.clear(); } e.returnValue = true; } catch (x) { e.returnValue = false; } });
   ipcMain.handle('printers', async e => {
     if (!fromApp(e)) { return []; }
