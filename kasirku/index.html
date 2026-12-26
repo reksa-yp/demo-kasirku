@@ -6889,13 +6889,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.25';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.5.31';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
-  { v: '1.5.31', d: '2026-12-26', items: ["Sinkron data hanya bisa dibuka dengan kode sambung resmi dari developer (web, PC, dan HP)"] },
+  { v: '1.5.31', d: '2026-12-26', items: ["Sinkron data hanya bisa dibuka dengan kode sambung resmi dari developer (web, PC, dan HP)", "Mode demo untuk presentasi", "Pesan WhatsApp ke developer bisa diubah", "Jatah cabang berlaku juga di web dan PC"] },
   { v: '1.5.30', d: '2026-12-25', items: ["Mode demo untuk presentasi (tombol Coba mode demo di halaman login, atau tambahkan ?demo=1): data contoh 3 cabang, cabang tanpa batas, tidak tersimpan, tidak menyentuh data toko"] },
   { v: '1.5.29', d: '2026-12-25', items: ["Pesan dukungan developer tidak muncul lagi untuk toko yang sudah membuka Sinkron atau membeli cabang, dan untuk yang lain paling sering 3 hari sekali"] },
   { v: '1.5.28', d: '2026-12-25', items: ["Jatah cabang berlaku juga di versi web dan PC; tambah jatah dibeli lewat aplikasi Google Play"] },

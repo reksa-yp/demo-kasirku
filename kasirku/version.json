@@ -1,4 +1,4 @@
 {
-  "version": "1.5.25",
-  "notes": "Multi Cabang: transfer stok antar cabang, perbandingan cabang di Dashboard, harga khusus per cabang"
+  "version": "1.5.31",
+  "notes": "Sinkron data hanya bisa dibuka dengan kode sambung resmi dari developer (web, PC, dan HP) · Mode demo untuk presentasi · Pesan WhatsApp ke developer bisa diubah · Jatah cabang berlaku juga di web dan PC"
 }
