@@ -58,7 +58,7 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
 </head>
 <body>
 <div class="wrap">
-  <header><div class="mark">K</div><div><h1>Generator Kode</h1><div class="sub">PinaPos &amp; CuciAja · Powered by ASKER</div></div></header>
+  <header><div class="mark">K</div><div><h1>Generator Kode</h1><div class="sub">PinaPos, CuciAja &amp; PinaGym · Powered by ASKER</div></div></header>
   <button type="button" class="btn full" id="install" hidden style="margin-bottom:14px">⬇ Pasang sebagai aplikasi</button>
 
   <div class="card" id="lockCard">
@@ -98,8 +98,8 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
 
   <div id="tabSam" hidden>
   <div class="card">
-    <h2>Kode sambung resmi PinaPos</h2>
-    <p class="hint">Sinkron di PinaPos (web, PC, HP) hanya bisa dibuka dengan kode yang ditandatangani di sini. Orang lain tidak bisa membuat kode sendiri walaupun punya database sendiri.</p>
+    <h2 id="snTitle">Kode sambung resmi PinaPos</h2>
+    <p class="hint">Sinkron di <span id="snApp">PinaPos</span> (web, PC, HP) hanya bisa dibuka dengan kode yang ditandatangani di sini. Orang lain tidak bisa membuat kode sendiri walaupun punya database sendiri.</p>
     <div id="snNeedPw" hidden>
       <p class="hint"><b>Aktifkan kode sambung di perangkat ini.</b> Kode sambung memakai <b>password khusus</b> (terpisah dari password generator).</p>
       <div class="card" style="margin:0 0 12px;padding:14px">
@@ -116,11 +116,14 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
       </div>
     </div>
     <div id="snForm">
-    <label class="fld"><span class="lb">Nama toko (catatan)</span><input id="snName" type="text" autocomplete="off" placeholder="mis. Toko Berkah Jaya"></label>
-    <label class="fld"><span class="lb">Kode sambung lama (opsional, untuk toko yang sudah tersambung)</span><textarea id="snOld" rows="2" placeholder="PNP1.…"></textarea></label>
+    <span class="lb">Aplikasi</span>
+    <div class="seg" id="snSeg"><button type="button" data-sn="pinapos" aria-pressed="true">PinaPos</button><button type="button" data-sn="pinagym" aria-pressed="false">PinaGym</button></div>
+    <p class="hint" id="snGymNote" hidden>Database gym harus sudah disiapkan dengan <b>pinagym_kode.sql</b> (sekali per project Supabase). Buat kode baru untuk tiap gym, jangan memakai kode toko PinaPos.</p>
+    <label class="fld"><span class="lb" id="snLbName">Nama toko (catatan)</span><input id="snName" type="text" autocomplete="off" placeholder="mis. Toko Berkah Jaya"></label>
+    <label class="fld"><span class="lb" id="snLbOld">Kode sambung lama (opsional, untuk toko yang sudah tersambung)</span><textarea id="snOld" rows="2" placeholder="PNP1.…"></textarea></label>
     <label class="fld"><span class="lb">Alamat server (Project URL)</span><input id="snUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"></label>
     <label class="fld"><span class="lb">Kunci akses publik (anon / publishable key)</span><input id="snKey" type="text" autocomplete="off" spellcheck="false" placeholder="sb_publishable_… atau eyJ…"></label>
-    <label class="fld"><span class="lb">Kode toko (kosongkan untuk toko baru)</span><input id="snStore" type="text" autocomplete="off" spellcheck="false" placeholder="otomatis dibuat"></label>
+    <label class="fld"><span class="lb" id="snLbStore">Kode toko (kosongkan untuk toko baru)</span><input id="snStore" type="text" autocomplete="off" spellcheck="false" placeholder="otomatis dibuat"></label>
     <div class="err" id="snErr" hidden></div>
     <button type="button" class="btn p full" id="snGo">Buat kode sambung</button>
     <p class="hint" style="margin:10px 0 0">Jangan pernah memasukkan kunci rahasia (service_role / secret key).</p>
@@ -137,7 +140,7 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
   </div>
   <div class="card">
     <h2>Kunci pemeriksa (publik)</h2>
-    <p class="hint">Kunci ini dipasang di aplikasi PinaPos untuk memeriksa kode. Aman dibagikan ke developer. Kunci penandatangannya sendiri tidak pernah keluar dari aplikasi ini dan sama di semua perangkat yang memakai password kode sambung yang sama.</p>
+    <p class="hint">Kunci ini dipasang di aplikasi PinaPos dan PinaGym untuk memeriksa kode. Aman dibagikan ke developer. Kunci penandatangannya sendiri tidak pernah keluar dari aplikasi ini dan sama di semua perangkat yang memakai password kode sambung yang sama.</p>
     <div class="mono" id="pubKey">…</div>
     <button type="button" class="btn full" id="pubCopy">Salin kunci pemeriksa</button>
   </div>
@@ -324,9 +327,24 @@ function makeCode(cfg) {
 }
 function snHist() { try { return JSON.parse(store.get('gen_sn_hist') || '[]'); } catch (e) { return []; } }
 function snSaveHist(h) { store.set('gen_sn_hist', JSON.stringify(h.slice(0, 50))); }
-var snLast = null;
+var snLast = null, snApp = 'pinapos';
+/* Format dan kunci kode sama untuk semua aplikasi; pilihan ini hanya mengatur label, riwayat, dan pesan ke pelanggan. */
+var SN_APPS = {
+  pinapos: { nm: 'PinaPos', u: 'toko', U: 'Toko', ph: 'mis. Toko Berkah Jaya', menu: 'Pengaturan → Sinkron data', baru: 'Buat toko baru & unggah data ini', gabung: 'Gabung' },
+  pinagym: { nm: 'PinaGym', u: 'gym', U: 'Gym', ph: 'mis. Gym Berkah Jaya', menu: 'Lainnya → Backup (di laptop: menu Backup di samping)', baru: 'Buat gym baru & unggah data ini', gabung: 'Gabung ke gym yang sudah ada' }
+};
+function snA(k) { return SN_APPS[k] || SN_APPS.pinapos; }
+function setSnApp(k) {
+  snApp = SN_APPS[k] ? k : 'pinapos'; var a = snA(snApp); store.set('gen_sn_app', snApp);
+  Array.prototype.forEach.call(document.querySelectorAll('#snSeg button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-sn') === snApp ? 'true' : 'false'); });
+  $('#snTitle').textContent = 'Kode sambung resmi ' + a.nm; $('#snApp').textContent = a.nm; $('#snGymNote').hidden = snApp !== 'pinagym';
+  $('#snLbName').textContent = 'Nama ' + a.u + ' (catatan)'; $('#snName').placeholder = a.ph;
+  $('#snLbOld').textContent = 'Kode sambung lama (opsional, untuk ' + a.u + ' yang sudah tersambung)';
+  $('#snLbStore').textContent = 'Kode ' + a.u + ' (kosongkan untuk ' + a.u + ' baru)';
+}
+Array.prototype.forEach.call(document.querySelectorAll('#snSeg button'), function (b) { b.onclick = function () { if (b.getAttribute('data-sn') === snApp) { return; } setSnApp(b.getAttribute('data-sn')); $('#snOld').value = ''; $('#snStore').value = ''; $('#snRes').hidden = true; $('#snErr').hidden = true; }; });
 function snShow(x) {
-  snLast = x; $('#snFor').textContent = 'Kode sambung untuk ' + (x.name || 'toko') + (x.isNew ? ' (toko baru)' : '');
+  var a = snA(x.app); snLast = x; $('#snFor').textContent = 'Kode sambung ' + a.nm + ' untuk ' + (x.name || a.u) + (x.isNew ? ' (' + a.u + ' baru)' : '');
   $('#snCode').textContent = x.code; $('#snRes').hidden = false;
 }
 function snRender() {
@@ -334,10 +352,11 @@ function snRender() {
   h.forEach(function (x) {
     var d = document.createElement('div'); d.className = 'h';
     var l = document.createElement('div'); l.innerHTML = '<b></b><br><small></small>';
-    l.querySelector('b').textContent = x.name || '(tanpa nama)'; l.querySelector('small').textContent = x.host + ' · ' + x.t;
+    l.querySelector('b').textContent = x.name || '(tanpa nama)'; l.querySelector('small').textContent = snA(x.app).nm + ' · ' + x.host + ' · ' + x.t;
     d.appendChild(l); d.onclick = function () { snShow(x); window.scrollTo(0, 0); }; box.appendChild(d);
   });
 }
+setSnApp(store.get('gen_sn_app') || 'pinapos');
 $('#snOld').addEventListener('input', function () {
   var v = $('#snOld').value.trim(); if (v.indexOf('PNP1.') !== 0 && v.indexOf('PNP2.') !== 0) { return; }
   try { var j = JSON.parse(unb64uStr(v.slice(5).split('.')[0])); if (j.u) { $('#snUrl').value = j.u; } if (j.k) { $('#snKey').value = j.k; } if (j.s) { $('#snStore').value = j.s; } if (j.n && !$('#snName').value) { $('#snName').value = j.n; } } catch (e) {}
@@ -348,14 +367,14 @@ $('#snGo').onclick = function () {
   var bad = !/^https:\/\/[^\s\/]+$/.test(url) ? 'Alamat server harus diawali https:// (contoh https://xxxx.supabase.co).'
     : key.length < 20 ? 'Kunci akses publik belum benar.'
     : /service_role|sb_secret_/i.test(key) || (function () { try { return /"role"\s*:\s*"service_role"/.test(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return false; } })() ? 'Itu kunci RAHASIA. Pakai anon / publishable key.'
-    : st && !/^[A-Za-z0-9]{24,64}$/.test(st) ? 'Kode toko tidak valid (24–64 huruf/angka).' : '';
+    : st && !/^[A-Za-z0-9]{24,64}$/.test(st) ? 'Kode ' + snA(snApp).u + ' tidak valid (24–64 huruf/angka).' : '';
   if (bad) { err.textContent = bad; err.hidden = false; return; }
   var isNew = !st; if (isNew) { st = rnd(32); }
-  btn.disabled = true; btn.textContent = 'Menandatangani…';
+  btn.disabled = true; btn.textContent = 'Menandatangani…'; var app = snApp;
   makeCode({ url: url, key: key, store: st, name: name }).then(function (code) {
     btn.disabled = false; btn.textContent = 'Buat kode sambung';
     var n = new Date(), p = function (v) { return ('0' + v).slice(-2); };
-    var x = { name: name, host: url.replace(/^https:\/\//, ''), code: code, isNew: isNew, t: p(n.getDate()) + '/' + p(n.getMonth() + 1) + '/' + n.getFullYear() };
+    var x = { app: app, name: name, host: url.replace(/^https:\/\//, ''), code: code, isNew: isNew, t: p(n.getDate()) + '/' + p(n.getMonth() + 1) + '/' + n.getFullYear() };
     var h = snHist().filter(function (y) { return y.code !== code; }); h.unshift(x); snSaveHist(h); snRender(); snShow(x);
   }, function () { btn.disabled = false; btn.textContent = 'Buat kode sambung'; err.textContent = 'Gagal membuat kode. Buka lewat https:// dan coba lagi.'; err.hidden = false; });
 };
@@ -366,7 +385,7 @@ function copyText(t, btn, label) {
 $('#snCopy').onclick = function () { if (snLast) { copyText(snLast.code, $('#snCopy'), 'Salin kode'); } };
 $('#snShare').onclick = function () {
   if (!snLast) { return; }
-  var text = 'Kode sambung PinaPos untuk ' + (snLast.name || 'toko Anda') + ':\n\n' + snLast.code + '\n\nCara pakai: buka PinaPos → Pengaturan → Sinkron data → tempel kode ini.' + (snLast.isNew ? ' HP pertama tekan "Buat toko baru & unggah data ini", HP lain tekan "Gabung".' : ' Tekan "Gabung".') + '\nKode ini kunci data toko, jangan dibagikan ke orang lain.';
+  var a = snA(snLast.app), text = 'Kode sambung ' + a.nm + ' untuk ' + (snLast.name || a.u + ' Anda') + ':\n\n' + snLast.code + '\n\nCara pakai: buka ' + a.nm + ' → ' + a.menu + ' → tempel kode ini.' + (snLast.isNew ? ' Perangkat pertama tekan "' + a.baru + '", perangkat lain tekan "' + a.gabung + '".' : ' Tekan "' + a.gabung + '".') + '\nKode ini kunci data ' + a.u + ', jangan dibagikan ke orang lain.';
   if (navigator.share) { navigator.share({ text: text }).catch(function () {}); } else { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
 };
 $('#snClear').onclick = function () { if (window.confirm('Hapus semua riwayat kode sambung di perangkat ini?')) { snSaveHist([]); snRender(); } };
