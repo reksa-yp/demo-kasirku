@@ -33,6 +33,15 @@ ul{ padding-left:20px; margin:6px 0; } .mut{ color:var(--mut); font-size:14px; }
 #gbox{ display:flex; justify-content:center; min-height:44px; }
 a{ color:var(--brand); font-weight:600; }
 footer{ color:var(--mut); font-size:13px; text-align:center; margin-top:30px; }
+
+/* tampilan baru: huruf dan bentuk sama dengan aplikasi PinaPos 1.6 */
+@font-face{ font-family:'Geist'; src:url(../kasirku/vendor/fonts/geist.woff2) format('woff2'); font-weight:100 900; font-display:swap; }
+@font-face{ font-family:'Outfit'; src:url(../kasirku/vendor/fonts/outfit.woff2) format('woff2'); font-weight:100 900; font-display:swap; }
+body{ font-family:'Geist',"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; }
+h1,h2{ font-family:'Outfit','Geist',system-ui,sans-serif; font-weight:600; letter-spacing:-.025em; }
+:root{ --bg:#f3f7f4; --line:#dbe3de; --ink:#1b2a22; --mut:#536259; }
+@media (prefers-color-scheme:dark){ :root{ --bg:#0d130f; --line:#27352d; --ink:#e9f1ec; --mut:#9aaba1; } }
+.card{ border-radius:18px; } h1{ font-size:32px; letter-spacing:-.035em; } h2{ font-size:20px; } label span{ font-size:15px; font-weight:500; } input{ min-height:48px; border-radius:12px; }
 </style>
 </head>
 <body>
