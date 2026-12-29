@@ -1,4 +1,4 @@
 {
-  "version": "1.6.2",
-  "notes": "Ukuran huruf dan angka lebih kecil dan ringkas, lebih banyak barang terlihat di layar"
+  "version": "1.6.3",
+  "notes": "Tampilan khusus tablet dan layar landscape: barang dan keranjang berdampingan, menu berupa grid ikon · Tombol Bayar selalu terlihat walau layarnya pendek"
 }
