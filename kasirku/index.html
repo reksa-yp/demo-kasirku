@@ -21,10 +21,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#173a2a">
 <style>
+@font-face{ font-family:'Geist'; src:url(vendor/fonts/geist.woff2) format('woff2'); font-weight:100 900; font-display:swap; }
+@font-face{ font-family:'Outfit'; src:url(vendor/fonts/outfit.woff2) format('woff2'); font-weight:100 900; font-display:swap; }
 /* ===== PinaPos - tampilan ===== */
 :root {
   /* ====== PALET PINAPOS — ubah di sini untuk mengganti warna seluruh aplikasi ====== */
-  --bg:#f6f4ec; --surface:#fff; --surface-2:#efece2; --ink:#1b2a22; --muted:#5a665e; --line:#e1ddd0;
+  --bg:#f3f7f4; --surface:#fff; --surface-2:#ebf2ed; --ink:#1b2a22; --muted:#536259; --line:#dbe3de;
   --brand:#1f6f43; --brand-2:#2e8b57; --brand-ink:#fff; --brand-soft:#dcefe3;
   --accent:#f2b705; --accent-2:#ffd04d; --accent-soft:#fdf3d2;
   --bar:#173a2a; --bar-2:#1f4d37; --bar-ink:#eef6f0; --bar-line:rgba(255,255,255,.12);
@@ -33,8 +35,8 @@
   --ok:#0b7a4b; --ok-bg:#d9f4e6; --warn:#9a4a00; --warn-bg:#ffedd2; --danger:#c3302a; --danger-bg:#fde6e4;
   --shadow:0 18px 44px -12px rgba(15,42,36,.35); --shadow-sm:0 1px 2px rgba(15,42,36,.06),0 4px 14px -6px rgba(15,42,36,.12);
   --r:14px; --r-sm:10px;
-  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"SF Pro Text",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --font-d:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,"SF Pro Display",Roboto,Arial,sans-serif;
+  --font:"Geist","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"SF Pro Text",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-d:"Outfit","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,"SF Pro Display",Roboto,Arial,sans-serif;
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){
@@ -849,6 +851,138 @@ h2 .ic{ color:var(--brand); margin-right:2px; }
 @media (max-width:640px){ .br-chip span{ max-width:90px; } .br-chip{ padding:6px 9px; } }
 .rep-b{ width:auto; min-height:38px; font-weight:700; margin-right:8px; }
 .big-ic{ display:flex; justify-content:center; color:var(--brand); margin:2px 0 8px; }
+</style>
+<style id="tampilanBaru">
+/* =====================================================================
+   TAMPILAN BARU — lapisan terakhir untuk semua layar.
+   Hanya memakai token warna, jadi tema pilihan toko dan mode gelap tetap berlaku.
+   Kuning (--pay) khusus untuk alur bayar.
+   ===================================================================== */
+body{ font-size:16px; }
+h1,h2,h3{ font-weight:600; letter-spacing:-.02em; }
+.btn,.method,.chip,.cust-btn,.quick button,.seg,.who-btn,.net,.burger{ box-shadow:none !important; }
+.btn{ min-height:44px; border-radius:12px; } .btn-sm{ min-height:38px; border-radius:10px; font-size:14px; }
+.btn-primary{ color:var(--brand-ink); }
+input[type=text],input[type=password],input[type=number],input[type=email],input[type=date],input[type=search],select{ min-height:46px; border-radius:12px; }
+.field > span,.field-label{ font-size:15px; font-weight:500; color:var(--ink); }
+.field small{ font-size:13.5px; }
+
+/* bar atas & menu */
+.topbar{ box-shadow:none; } .topbar .brand-name b{ font-weight:600; font-size:18px; }
+.who-btn,.net,.burger{ border-color:transparent; background:transparent; } .net{ font-size:15px; font-weight:500; } .net i{ box-shadow:none !important; }
+.ava{ color:var(--bar-ink); background:var(--bar-2); font-weight:600; }
+.side{ background:var(--bar); border-right:0; color:var(--bar-ink); }
+.side .grp{ font-size:13.5px; font-weight:500; letter-spacing:0; text-transform:none; color:color-mix(in srgb,var(--bar-ink) 70%,var(--bar)); }
+.side nav button{ color:var(--bar-ink); font-weight:500; min-height:46px; }
+.side nav button .ic{ padding:0; background:none !important; color:inherit !important; box-shadow:none !important; opacity:1; }
+.side nav button:hover{ background:rgba(255,255,255,.07); }
+.side nav button[aria-current=page]{ color:#fff; background:var(--bar-2); font-weight:600; } .side nav button[aria-current=page]::before{ display:none; }
+.side-head b,.side-x{ color:var(--bar-ink); } .side-x:hover{ background:rgba(255,255,255,.08); }
+.side-foot{ font-size:13px; color:color-mix(in srgb,var(--bar-ink) 72%,var(--bar)); border-color:var(--bar-line); } .side-foot button{ color:var(--bar-ink) !important; }
+
+/* halaman, kartu, tabel */
+.page-head h1{ font-size:30px; font-weight:600; letter-spacing:-.03em; } .page-head h1::after{ display:none; }
+.card{ box-shadow:none; border-radius:18px; border-color:var(--line); } .card-head h2{ font-size:19px; font-weight:600; }
+.start-card{ border-width:1px; border-color:var(--line); }
+.chip{ min-height:42px; border-radius:12px; font-weight:500; font-size:15px; color:var(--ink); } .chip .dot{ display:none; }
+.chip[aria-pressed=true]{ color:var(--brand-ink); }
+.seg button{ min-height:38px; font-weight:500; } .seg button[aria-pressed=true]{ box-shadow:none; color:var(--brand-ink); background:var(--brand); }
+table.t{ font-size:15px; } .t th{ font-size:14px; font-weight:500; letter-spacing:0; text-transform:none; background:var(--surface); }
+.t tbody tr:nth-child(even){ background:none; } .t td small{ font-size:13.5px; } .t tfoot td{ font-weight:600; }
+.badge{ font-size:13px; font-weight:600; border-radius:8px; border-color:transparent; }
+.empty::before,.empty::after{ display:none; } .empty{ font-size:15px; } .empty strong{ font-family:var(--font-d); font-weight:600; font-size:19px; }
+.modal{ backdrop-filter:none; } .modal-card{ border-radius:22px; } .modal-head h2{ font-size:21px; } .modal-foot{ background:var(--surface); }
+.toast{ box-shadow:none; font-size:15px; }
+
+@supports (overflow:clip){ .card{ overflow:clip; } }
+.start-steps .lbl{ font-size:15.5px; } .start-steps .lbl small{ font-size:13.5px; }
+
+/* angka ringkas: satu angka utama, sisanya baris polos */
+.kpis{ display:flex; flex-wrap:wrap; gap:0 28px; align-items:stretch; }
+.kpi{ flex:1 1 150px; padding:18px 0; border:0; border-radius:0; background:none; box-shadow:none; } .kpi::after,.kpi .ki{ display:none !important; }
+.kpi span{ font-size:15px; } .kpi small{ font-size:13.5px; } .kpi b{ font-weight:600; font-size:24px; letter-spacing:-.02em; }
+.kpi.dark{ flex:1.7 1 280px; padding:20px 22px; border-radius:20px; background:var(--bar-2); }
+.kpi.dark b{ color:#fff; font-size:38px; letter-spacing:-.035em; line-height:1.15; white-space:nowrap; } .kpi.dark span,.kpi.dark small{ color:#cfe3d6; }
+.kpi.dark .up{ color:#9fe3bb; } .kpi.dark .down{ color:#ffc4b0; }
+.hbar i,.hbar:nth-child(n) i{ background:var(--brand); } .hbar{ font-size:15px; } .hbar b{ font-weight:600; }
+.mny{ border-width:1px; border-radius:14px; } .mny b{ font-weight:600; }
+
+/* KASIR: daftar barang di kiri, keranjang di kanan */
+.kasir{ grid-template-columns:minmax(0,1fr) 392px; gap:0; padding:0; background:var(--surface); }
+.catalog-panel,.cart-panel{ border:0; border-radius:0; box-shadow:none; }
+.catalog-panel{ order:1; } .cart-panel{ order:2; background:var(--bg); }
+.catalog-head{ gap:4px; padding:14px 16px 0; border-bottom:0; font-family:var(--font); }
+.scan input{ min-height:52px; border:0; border-radius:14px; background:var(--surface-2); font-size:16px; } .scan > svg{ top:15px; } .scan-cam{ width:44px; height:44px; right:4px; background:transparent; }
+.cat-bar{ gap:22px; padding:0; scrollbar-width:none; } .cat-bar::-webkit-scrollbar{ display:none; }
+.cat-bar .chip,.cat-bar .chip[aria-pressed=true]{ min-height:46px; padding:0 1px; border:0; border-bottom:3px solid transparent; border-radius:0; background:none; color:var(--muted); font-size:16px; }
+.cat-bar .chip[aria-pressed=true]{ color:var(--brand); border-bottom-color:var(--brand); }
+.product-grid{ grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; padding:12px 16px 16px; }
+.pitem{ display:flex; flex-direction:column; min-width:0; border:1px solid var(--line); border-radius:16px; background:var(--surface); }
+.pitem .pcard{ flex:1; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:0; min-height:0; padding:14px 14px 4px; border:0; border-radius:16px; background:none; box-shadow:none !important; transform:none !important; transition:none; }
+.pitem .pcard .nm{ display:block; font-weight:500; font-size:16px; line-height:1.3; }
+.pcard .meta{ display:flex; flex-wrap:wrap; gap:0 12px; margin-top:3px; font-size:15px; } .pitem .pcard .pr{ margin:0; font-family:var(--font); font-size:15px; font-weight:500; color:var(--ink); }
+.pitem .pcard .st{ padding:0; font-size:15px; font-weight:400; background:none; color:var(--muted); } .pitem .pcard .st.low{ color:var(--warn); font-weight:500; } .pitem .pcard .st.out{ color:var(--danger); font-weight:500; }
+.pctl{ display:flex; align-items:center; justify-content:flex-end; padding:0 12px 12px; }
+.pctl button{ width:44px; height:44px; padding:0; border:0; border-radius:12px; font-size:22px; line-height:1; color:var(--brand); background:var(--brand-soft); transition:transform .15s; } .pctl button:active,.qty button:active{ transform:scale(.94); }
+.pctl .pm{ color:var(--ink); background:var(--surface-2); } .pctl .pq{ min-width:40px; text-align:center; font-weight:600; font-size:17px; }
+.pitem:not(.on) .pm,.pitem:not(.on) .pq{ display:none; } .pitem.on .pp{ color:var(--brand-ink); background:var(--brand); } .pctl button:disabled{ opacity:.4; cursor:not-allowed; }
+.cart-head{ padding:14px 16px 10px; border-bottom:0; } .cart-head h2{ font-size:24px; } .pill{ font-weight:600; color:var(--brand); background:var(--brand-soft); }
+#clearBtn{ min-height:44px; border:0; background:none; color:var(--muted); font-weight:500; }
+.cust-btn{ min-height:46px; border:0; border-radius:12px; background:var(--surface); }
+.cart-scroll{ padding:0 16px; }
+.cart-line,.cart-line:nth-child(odd){ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; padding:12px 0; background:none; }
+.cart-line .nm{ font-weight:500; } .cart-line .sub{ grid-row:1; grid-column:2; font-weight:500; } .cart-line .pr{ font-size:15px; } .cart-line .ctl{ grid-column:2; grid-row:2; margin:0; }
+.qty{ gap:0; border:0; border-radius:0; overflow:visible; } .qty button{ width:44px; min-height:44px; border-radius:12px; font-weight:400; font-size:22px; line-height:1; color:var(--ink); background:var(--surface); }
+.qty input[type=text]{ width:50px; min-height:44px; padding:0 2px; border:0; background:none; font-weight:600; }
+.rm{ min-height:32px; margin:0 0 0 10px; padding:0 4px; font-size:14px; text-decoration:underline; text-underline-offset:3px; color:var(--muted); } .rm:hover{ color:var(--danger); background:none; }
+.summary{ padding:12px 16px 16px; background:var(--surface); } .sum-row{ font-size:16px; } .disc-ctl select{ width:72px; min-height:44px; } .disc-ctl input[type=text]{ width:104px; min-height:44px; }
+.lcd{ margin:6px 0 10px; padding:0; color:var(--ink); background:none; box-shadow:none; overflow:visible; } .lcd span{ font-size:16px; opacity:1; font-weight:500; } .lcd strong{ font-size:34px; font-weight:600; letter-spacing:-.03em; text-shadow:none; }
+.pay-btn{ min-height:58px; border-radius:16px; font-weight:600; font-size:18px; letter-spacing:0; box-shadow:none !important; transform:none !important; }
+.pay-btn:active:not(:disabled){ transform:scale(.985) !important; } .order-btn{ min-height:50px; border-radius:16px; font-weight:600; color:var(--brand); border:1.5px solid var(--brand); background:none; }
+.order-btn:disabled{ color:var(--muted); border-color:var(--line); opacity:1; } .order-banner{ border:0; font-size:14px; }
+
+/* pembayaran & struk */
+.pay-total{ display:block; padding:0; margin-bottom:18px; color:var(--ink); background:none; } .pay-total span{ display:block; color:var(--muted); } .pay-total strong{ display:block; font-size:44px; font-weight:600; letter-spacing:-.035em; line-height:1.15; }
+.method-grid{ display:flex; flex-wrap:wrap; } .method{ min-height:46px; padding:0 16px !important; border:0; border-radius:12px; font-weight:500; font-size:16px !important; background:var(--surface-2); } .method[aria-pressed=true]{ color:var(--brand-ink); }
+#paid{ min-height:62px; border-radius:14px; font-size:26px; font-weight:600; } .quick button{ min-height:44px; padding:0 14px; border:0; border-radius:12px; font-weight:500; }
+.change-row{ padding:12px 0 0; background:none; } .change-row strong{ font-family:var(--font-d); font-size:28px; font-weight:600; letter-spacing:-.02em; }
+.btn-pay{ min-height:56px; border-radius:16px; font-size:17px; } .done-head .check{ background:var(--brand); box-shadow:none; }
+.done-change{ display:block; padding:18px 20px; border-radius:18px; color:#fff; background:var(--bar-2); } .done-change span{ display:block; font-size:17px; } .done-change strong{ display:block; font-size:48px; font-weight:600; letter-spacing:-.04em; line-height:1.12; }
+.receipt-wrap{ max-height:none; border-radius:14px; } .receipt-wrap .paper{ box-shadow:none; }
+@media (min-width:901px){
+  .modal.dock{ justify-content:flex-end; align-items:stretch; padding:0; background:rgba(6,20,16,.22); }
+  .modal.dock .modal-card{ display:flex; flex-direction:column; width:420px; min-height:100%; border-radius:0; box-shadow:none; animation:dockin .3s cubic-bezier(.16,1,.3,1); }
+  .modal.dock{ overflow:hidden; } .modal.dock .modal-card{ height:100%; } .modal.dock .modal-body{ flex:1; min-height:0; overflow-y:auto; }
+}
+.modal.dock .modal-foot{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .modal.dock .modal-foot .btn{ padding:0 10px; } .modal.dock .modal-foot #newTx{ grid-column:1/-1; }
+.modal.dock .modal-foot:has(#payGo){ grid-template-columns:minmax(0,1fr) minmax(0,1.7fr); }
+@keyframes dockin{ from{ transform:translateX(48px); opacity:0; } }
+
+/* pemberitahuan tidak menutupi keranjang di layar lebar */
+@media (min-width:1024px){ .toasts{ top:auto; right:auto; bottom:16px; left:252px; align-items:flex-start; } }
+
+/* masuk */
+.login-wrap{ box-shadow:none; border:1px solid var(--line); } .login-hero{ background:var(--brand); color:var(--brand-ink); } .login-hero h2{ font-weight:600; font-size:38px; letter-spacing:-.035em; line-height:1.06; } .login-hero h2 em{ color:inherit; }
+.login-hero li i,.login-hero li:nth-child(n) i{ color:inherit; background:color-mix(in srgb,var(--bar) 34%,transparent); font-weight:600; } .login-hero li span{ color:inherit; opacity:.92; font-size:15px; } .login-hero li b{ color:inherit; font-weight:600; }
+.login-brand h1{ font-weight:600; } .login-card #lgo{ min-height:54px !important; border-radius:14px; }
+
+@media (max-width:900px){
+  .bnav{ background:var(--bar); border-top:0; box-shadow:none; } .bnav button,.bnav button[aria-current=page]{ color:var(--bar-ink); font-size:12.5px; font-weight:500; }
+  .bnav button .ic{ padding:2px 0; } .bnav button[aria-current=page]{ background:var(--bar-2); } .bnav button[aria-current=page] .ic{ background:none; color:inherit; }
+  .kasir{ grid-template-columns:minmax(0,1fr); padding:0 0 12px; } .catalog-head{ border-radius:0; padding:10px 14px 0; z-index:20; }
+  .product-grid{ grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); gap:0 24px; padding:0 14px 12px; }
+  .pitem{ flex-direction:row; align-items:center; gap:10px; border:0; border-bottom:1px solid var(--line); border-radius:0; } .pitem .pcard{ padding:12px 0; border-radius:0; } .pitem .pcard .nm{ font-size:16px; } .pitem .pcard .st,.pitem .pcard .pr{ font-size:15px; } .pctl{ padding:0; }
+  .cart-bar button{ min-height:60px; padding:8px 12px 8px 14px; border-radius:18px; color:var(--pay-ink); background:var(--pay); box-shadow:none; } .cart-bar .cb-n{ font-weight:600; color:var(--pay-ink); background:rgba(255,255,255,.55); } .cart-bar .cb-t b{ font-family:var(--font-d); font-weight:600; font-size:21px; letter-spacing:-.02em; } .cart-bar .cb-t small{ font-size:13px; opacity:1; } .cart-bar .cb-go{ font-weight:600; background:none; }
+  body.is-kasir.cart-on .kasir[data-pane=catalog]{ padding-bottom:88px; }
+  .kasir[data-pane=cart] .cart-head{ border-radius:0; background:var(--bg); padding:10px 14px; } .cart-head h2{ font-size:20px; } .cart-scroll{ padding:0 14px; } .cart-panel{ min-height:calc(100vh - 56px - var(--bnav-h)); }
+  .back-btn{ min-height:44px; padding:0 12px; font-weight:600; background:none; padding-left:0; }
+  .kasir[data-pane=cart] .summary{ border-radius:0; box-shadow:none; padding:12px 14px 14px; }
+}
+@media (max-width:640px){
+  .cart-line{ padding:12px 0; } .qty button{ width:44px; } .qty input[type=text]{ width:48px; }
+  .page-head h1{ font-size:27px; } .kpis{ gap:0 18px; } .kpi{ flex:1 1 40%; padding:14px 0; border-bottom:1px solid var(--line); } .kpi b{ font-size:20px; } .kpi.dark{ flex:1 1 100%; padding:20px; border:0; } .kpi.dark b{ font-size:38px; }
+  .login-hero h2{ font-size:27px; } .pay-total strong{ font-size:42px; } .chip{ min-height:42px; }
+}
 </style>
 </head>
 <body>
@@ -3414,7 +3548,7 @@ function toast(msg, type) {
 const modals = [];
 function openModal(o) {
   const prev = document.activeElement;
-  const el = document.createElement('div'); el.className = 'modal';
+  const el = document.createElement('div'); el.className = 'modal' + (o.cls ? ' ' + o.cls : '');
   el.innerHTML = '<div class="modal-card ' + (o.size || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(o.title) + '">' +
     '<div class="modal-head"><h2>' + esc(o.title) + '</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>' +
     '<div class="modal-body">' + (o.body || '') + '</div>' + (o.foot ? '<div class="modal-foot">' + o.foot + '</div>' : '') + '</div>';
@@ -4736,8 +4870,17 @@ function renderCatalog() {
   grid.innerHTML = list.length ? list.map(p => {
     const out = p.track_stock && stockFor(p) <= 0, low = p.track_stock && !out && p.stock <= p.min_stock;
     const st = p.type === 'jasa' ? '<span class="st">Jasa</span>' : !p.track_stock ? '<span class="st">' + esc(p.unit) + '</span>' : out ? '<span class="st out">Stok habis</span>' : '<span class="st' + (low ? ' low' : '') + '">' + (low ? 'Menipis · ' : 'Stok ') + int(p.stock) + ' ' + esc(p.unit) + '</span>';
-    return '<button type="button" class="pcard" style="--h:' + hueOf(p.category || p.name) + '" data-act="add" data-id="' + p.id + '"' + (out ? ' disabled' : '') + '>' + thumb(p.name, p.category || p.name) + '<span class="nm">' + esc(p.name) + '</span>' + st + '<span class="pr">' + rp(p.price) + '</span></button>';
+    return '<div class="pitem" data-pid="' + p.id + '"><button type="button" class="pcard" data-act="add" data-id="' + p.id + '"' + (out ? ' disabled' : '') + '><span class="nm">' + esc(p.name) + '</span><span class="meta"><span class="pr">' + rp(p.price) + '</span>' + st + '</span></button>' +
+      '<div class="pctl"><button type="button" class="pm" data-act="pickDec" data-id="' + p.id + '" aria-label="Kurangi">−</button><span class="pq" aria-live="polite"></span><button type="button" class="pp" data-act="add" data-id="' + p.id + '" aria-label="Tambah"' + (out ? ' disabled' : '') + '>+</button></div></div>';
   }).join('') : '<div class="empty" style="grid-column:1/-1"><strong>Produk tidak ditemukan</strong>' + (S.products.length ? 'Coba kata kunci lain.' : (S.user.role === 'admin' ? 'Tambahkan produk lewat menu Produk.' : 'Belum ada produk. Hubungi Kasir Admin.')) + '</div>';
+  syncPicks();
+}
+/** Tampilkan jumlah di keranjang pada tiap barang di daftar (tanpa menggambar ulang daftar). */
+function syncPicks() {
+  $$('#grid .pitem').forEach(el => {
+    const l = S.cart.find(x => x.product_id === Number(el.dataset.pid)), q = l ? l.qty : 0;
+    el.classList.toggle('on', q > 0); $('.pq', el).textContent = q ? int(q) : '';
+  });
 }
 
 /* ---------- scan barcode / QR dengan kamera HP (library html5-qrcode, disimpan di vendor/ agar tetap jalan offline) ---------- */
@@ -4919,6 +5062,7 @@ function setQty(i, q, fromInput) {
 function renderCart() {
   const list = $('#cartList'); if (!list) { return; }
   const count = S.cart.reduce((a, l) => a + l.qty, 0);
+  syncPicks();
   $('#cartCount').textContent = int(count);
   $('#paneCart').textContent = 'Keranjang' + (S.cart.length ? ' · ' + rp(calcCart().grand) : '');
   $('#clearBtn').hidden = !S.cart.length;
@@ -4926,11 +5070,11 @@ function renderCart() {
   const cb = $('#custBtn'); cb.className = 'cust-btn' + (cu || S.buyerName ? ' on' : '');
   cb.innerHTML = '<span aria-hidden="true">' + icon('user', 16) + '</span><span>' + (cu ? esc(cu.name) : S.buyerName ? esc(S.buyerName) : 'Pelanggan umum') + '</span>';
   list.innerHTML = S.cart.length ? S.cart.map((l, i) =>
-    '<div class="cart-line">' + (() => { const p = S.products.find(x => x.id === l.product_id); return thumb(l.name, p ? (p.category || p.name) : l.name); })() + '<div><div class="nm">' + esc(l.name) + '</div><div class="pr">' + rp(l.price) + ' / ' + esc(l.unit) + '</div></div><div class="sub">' + rp(l.price * l.qty) + '</div>' +
+    '<div class="cart-line"><div class="nm">' + esc(l.name) + '</div><div class="sub">' + rp(l.price * l.qty) + '</div>' +
+    '<div class="pr"><span>' + rp(l.price) + ' / ' + esc(l.unit) + '</span><button type="button" class="rm" data-act="rm" data-i="' + i + '" aria-label="Hapus ' + esc(l.name) + '">Hapus</button></div>' +
     '<div class="ctl"><div class="qty"><button type="button" data-act="dec" data-i="' + i + '" aria-label="Kurangi">−</button>' +
     '<input class="qin" data-i="' + i + '" type="text" inputmode="numeric" value="' + l.qty + '" aria-label="Jumlah ' + esc(l.name) + '">' +
-    '<button type="button" data-act="inc" data-i="' + i + '" aria-label="Tambah">+</button></div>' +
-    '<button type="button" class="rm" data-act="rm" data-i="' + i + '" aria-label="Hapus ' + esc(l.name) + '">Hapus</button></div></div>').join('')
+    '<button type="button" data-act="inc" data-i="' + i + '" aria-label="Tambah">+</button></div></div></div>').join('')
     : '<div class="empty"><strong>Keranjang kosong</strong>Scan barcode atau pilih produk di sebelah.</div>';
   renderTotals();
 }
@@ -4944,7 +5088,7 @@ function renderTotals() {
   $('#payBtn').firstChild.textContent = S.fix ? 'SIMPAN KOREKSI ' : 'BAYAR ';
   const ob = $('#ordBtn'); if (ob) { ob.hidden = !!S.fix || !!S.orderIds.length; ob.disabled = !S.cart.length; ob.textContent = S.orderId ? 'Simpan perubahan pesanan' : 'Simpan sebagai pesanan'; }
   const bn = $('#ordBanner');
-  if (bn) { const o = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null; bn.hidden = !S.orderId && !S.orderIds.length; bn.innerHTML = S.orderIds.length ? icon('pesanan', 16) + ' Bayar <b>' + S.orderIds.length + ' pesanan</b> sekaligus: ' + esc(groupOrders().map(x => x.order_no).join(', ')) + ' <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : S.orderId ? '📋 Memproses pesanan <b>' + esc(o ? o.order_no : '') + '</b> <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : ''; }
+  if (bn) { const o = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null; bn.hidden = !S.orderId && !S.orderIds.length; bn.innerHTML = S.orderIds.length ? icon('pesanan', 16) + ' Bayar <b>' + S.orderIds.length + ' pesanan</b> sekaligus: ' + esc(groupOrders().map(x => x.order_no).join(', ')) + ' <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : S.orderId ? 'Memproses pesanan <b>' + esc(o ? o.order_no : '') + '</b> <button type="button" class="linkbtn" data-act="orderDetach">Lepas</button>' : ''; }
   if (bn && S.fix) { bn.hidden = false; bn.innerHTML = icon('edit', 16) + ' Mengoreksi <b>' + esc(S.fix.invoice_no) + '</b> <button type="button" class="linkbtn" data-act="fixCancel">Batalkan koreksi</button>'; }
   const pc = $('#paneCart'); if (pc) { pc.textContent = 'Keranjang' + (S.cart.length ? ' · ' + rp(c.grand) : ''); }
   const cb = $('#cartBar');
@@ -4986,7 +5130,7 @@ function openPay() {
   const ordL = S.orderId ? S.ord.list.find(x => x.id === S.orderId) : null, dp = fix ? fix.total : S.orderIds.length ? Math.min(groupOrders().reduce((a, x) => a + (x.dp_amount || 0), 0), c.grand) : ordL ? Math.min(ordL.dp_amount || 0, c.grand) : 0, due = c.grand - dp;
   if (fix) { method = fix.method; }
   const m = openModal({
-    title: fix ? 'Simpan koreksi ' + fix.invoice_no : 'Pembayaran', focus: fix ? '#why' : '#paid',
+    title: fix ? 'Simpan koreksi ' + fix.invoice_no : 'Pembayaran', cls: 'dock', focus: fix ? '#why' : '#paid',
     body: (fix ? '<label class="field"><span>Alasan koreksi *</span><input id="why" type="text" maxlength="150" autocomplete="off"></label><div class="note-inv" style="margin-bottom:8px">Total baru ' + rp(c.grand) + ' · sudah dibayar sebelumnya ' + rp(dp) + '</div><div class="pay-total"><span>' + (due < 0 ? 'Kembalikan ke pelanggan' : due > 0 ? 'Kurang bayar' : 'Tidak ada selisih') + '</span><strong>' + rp(Math.abs(due)) + '</strong></div>' : (dp > 0 ? '<div class="note-inv" style="margin-bottom:8px">Total pesanan ' + rp(c.grand) + ' − DP ' + rp(dp) + ' (sudah diterima)</div>' : '') + '<div class="pay-total"><span>' + (dp > 0 ? 'Sisa yang harus dibayar' : 'Total bayar') + '</span><strong>' + rp(due) + '</strong></div>') +
       '<div class="method-grid" role="group" aria-label="Metode pembayaran">' + Object.keys(PAY).map(k => '<button type="button" class="method" data-m="' + k + '" aria-pressed="' + (k === method) + '">' + PAY[k] + '</button>').join('') + '</div>' +
       '<div id="cashBox"' + (method !== 'cash' || (fix && due <= 0) ? ' hidden' : '') + '><label class="field" style="margin-bottom:0"><span>Uang diterima</span><input id="paid" class="money-input" type="text" inputmode="numeric" autocomplete="off"></label>' +
@@ -5066,10 +5210,10 @@ function openPay() {
 function showDone(tx) {
   const inv = tx.invoice_eligible;
   const m = openModal({
-    title: tx.pending ? 'Pembayaran tersimpan (offline)' : 'Pembayaran berhasil', size: 'wide', dismissable: false, focus: '#newTx',
-    body: '<div class="done-head"><span class="check" aria-hidden="true">✓</span><div><b>' + rp(tx.grand_total) + ' · ' + esc(PAY[tx.method]) + '</b><p>No. ' + esc(tx.invoice_no) + (tx.customer ? ' · ' + esc(tx.customer) : '') + '</p></div></div>' +
+    title: tx.pending ? 'Pembayaran tersimpan (offline)' : 'Pembayaran berhasil', size: 'wide', cls: 'dock', dismissable: false, focus: '#newTx',
+    body: (tx.method === 'cash' ? '<div class="done-change"><span>Kembalian</span><strong>' + rp(tx.change) + '</strong></div>' : '') +
+      '<div class="done-head"><span class="check" aria-hidden="true">✓</span><div><b>' + rp(tx.grand_total) + ' · ' + esc(PAY[tx.method]) + '</b><p>No. ' + esc(tx.invoice_no) + (tx.customer ? ' · ' + esc(tx.customer) : '') + '</p></div></div>' +
       (tx.pending ? '<p class="note-off">Tersimpan di perangkat (offline). Nomor <b>' + esc(tx.invoice_no) + '</b> bersifat sementara; nomor invoice resmi diberikan saat terkirim ke server. Invoice A4 bisa dicetak dari Riwayat setelah tersinkron.</p>' : '') +
-      (tx.method === 'cash' ? '<div class="done-change"><span>Kembalian</span><strong>' + rp(tx.change) + '</strong></div>' : '') +
       (inv ? '<p class="note-inv" style="margin:0 0 12px">Transaksi ini memenuhi syarat invoice (pelanggan terdaftar, ' + esc(PAY[tx.method]).toLowerCase() + ').</p>' : '') +
       '<div class="actions" style="margin-bottom:10px"><span class="muted">Struk:</span><div class="seg" role="group" aria-label="Lebar kertas struk"><button type="button" data-w="80" aria-pressed="' + (S.paper === 80) + '">80 mm</button><button type="button" data-w="58" aria-pressed="' + (S.paper === 58) + '">58 mm</button></div></div>' +
       '<div class="receipt-wrap" id="rw"></div>',
@@ -5103,6 +5247,7 @@ setInterval(() => { if (S.token && !document.hidden) { refreshCatalog(false); } 
 
 Object.assign(ACT, {
   add(t) { const p = S.products.find(x => x.id === Number(t.dataset.id)); if (p) { addToCart(p); } },
+  pickDec(t) { const i = S.cart.findIndex(l => l.product_id === Number(t.dataset.id)); if (i >= 0) { setQty(i, S.cart[i].qty - 1); } },
   inc(t) { const i = Number(t.dataset.i); setQty(i, S.cart[i].qty + 1); },
   dec(t) { const i = Number(t.dataset.i); setQty(i, S.cart[i].qty - 1); },
   rm(t) { S.cart.splice(Number(t.dataset.i), 1); renderCart(); },
@@ -6889,12 +7034,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.5.31';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.6.0';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.6.0', d: '2026-12-30', items: ["Tampilan baru di semua layar, lebih rapi dan mudah dibaca", "Kasir: tambah atau kurangi jumlah langsung dari daftar barang", "Pembayaran di komputer tampil di panel kanan", "Kembalian tampil besar setelah bayar"] },
   { v: '1.5.31', d: '2026-12-26', items: ["Sinkron data hanya bisa dibuka dengan kode sambung resmi dari developer (web, PC, dan HP)", "Mode demo untuk presentasi", "Pesan WhatsApp ke developer bisa diubah", "Jatah cabang berlaku juga di web dan PC"] },
   { v: '1.5.30', d: '2026-12-25', items: ["Mode demo untuk presentasi (tombol Coba mode demo di halaman login, atau tambahkan ?demo=1): data contoh 3 cabang, cabang tanpa batas, tidak tersimpan, tidak menyentuh data toko"] },
   { v: '1.5.29', d: '2026-12-25', items: ["Pesan dukungan developer tidak muncul lagi untuk toko yang sudah membuka Sinkron atau membeli cabang, dan untuk yang lain paling sering 3 hari sekali"] },

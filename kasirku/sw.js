@@ -3,10 +3,10 @@
    sehingga tidak tertahan cache HTTP), cadangan dari cache saat offline.
    Hanya file satu domain dengan halaman ini yang disimpan; panggilan ke Supabase tidak disentuh.
    Baris di bawah diubah oleh tools/bump-version.sh supaya browser mendeteksi service worker baru. */
-const CACHE = 'pinapos-demo-v1.5.31';
+const CACHE = 'pinapos-demo-v1.6.0';
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html']).then(() => c.add('./vendor/html5-qrcode.min.js').catch(() => {}))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html']).then(() => Promise.all(['./vendor/html5-qrcode.min.js', './vendor/fonts/geist.woff2', './vendor/fonts/outfit.woff2'].map(f => c.add(f).catch(() => {}))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
