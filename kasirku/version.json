@@ -1,4 +1,4 @@
 {
-  "version": "1.6.0",
-  "notes": "Tampilan baru di semua layar, lebih rapi dan mudah dibaca · Kasir: tambah atau kurangi jumlah langsung dari daftar barang · Pembayaran di komputer tampil di panel kanan · Kembalian tampil besar setelah bayar"
+  "version": "1.6.1",
+  "notes": "Perbaikan ikon centang yang membesar setelah mencetak struk atau laporan"
 }

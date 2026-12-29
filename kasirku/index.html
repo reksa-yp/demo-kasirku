@@ -812,7 +812,7 @@ button,a,label,input,select,textarea{ touch-action:manipulation; }
 .demo-ribbon{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;padding:7px 12px;background:#f59e0b;color:#1a1206;font-size:13.5px;font-weight:500;text-align:center}.demo-ribbon .btn{background:rgba(255,255,255,.85);color:#1a1206;border-color:transparent;min-height:30px}
 </style>
 <style id="colorStyle"></style>
-<style id="pageStyle">
+<style id="komponenStyle">
 /* tombol simpan pengaturan selalu terlihat */
 .save-dock{ position:sticky; bottom:12px; z-index:20; display:flex; justify-content:flex-end; margin-top:14px; pointer-events:none; }
 .save-dock .btn{ pointer-events:auto; min-height:46px; padding:0 22px; box-shadow:0 8px 22px -8px rgba(0,0,0,.45); }
@@ -983,7 +983,12 @@ table.t{ font-size:15px; } .t th{ font-size:14px; font-weight:500; letter-spacin
   .page-head h1{ font-size:27px; } .kpis{ gap:0 18px; } .kpi{ flex:1 1 40%; padding:14px 0; border-bottom:1px solid var(--line); } .kpi b{ font-size:20px; } .kpi.dark{ flex:1 1 100%; padding:20px; border:0; } .kpi.dark b{ font-size:38px; }
   .login-hero h2{ font-size:27px; } .pay-total strong{ font-size:42px; } .chip{ min-height:42px; }
 }
+
+/* kertas cetak tetap memakai huruf dokumen */
+.inv h1,.inv h2,.rep h1,.rep h3{ font-family:inherit; font-weight:700; letter-spacing:0; }
 </style>
+<!-- pageStyle: khusus ukuran kertas, isinya ditimpa setiap kali mencetak. Jangan menaruh gaya lain di sini. -->
+<style id="pageStyle"></style>
 </head>
 <body>
 <div id="bar"></div>
@@ -7034,12 +7039,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.6.0';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.6.1';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.6.1', d: '2026-12-30', items: ["Perbaikan ikon centang yang membesar setelah mencetak struk atau laporan"] },
   { v: '1.6.0', d: '2026-12-30', items: ["Tampilan baru di semua layar, lebih rapi dan mudah dibaca", "Kasir: tambah atau kurangi jumlah langsung dari daftar barang", "Pembayaran di komputer tampil di panel kanan", "Kembalian tampil besar setelah bayar"] },
   { v: '1.5.31', d: '2026-12-26', items: ["Sinkron data hanya bisa dibuka dengan kode sambung resmi dari developer (web, PC, dan HP)", "Mode demo untuk presentasi", "Pesan WhatsApp ke developer bisa diubah", "Jatah cabang berlaku juga di web dan PC"] },
   { v: '1.5.30', d: '2026-12-25', items: ["Mode demo untuk presentasi (tombol Coba mode demo di halaman login, atau tambahkan ?demo=1): data contoh 3 cabang, cabang tanpa batas, tidak tersimpan, tidak menyentuh data toko"] },
