@@ -1003,14 +1003,14 @@ body.pad .bnav button .ic{ width:22px; height:22px; } body.pad .bnav button[aria
 body.pad.kb .bnav{ display:none; } body.pad.kb.has-bnav{ padding-bottom:0; }
 
 /* menu lengkap: grid ikon */
-body.pad .side,body.pad .shell[data-nav=closed] .side{ display:block; position:fixed; z-index:60; top:calc(var(--top-h) + env(safe-area-inset-top,0px)); left:0; right:0; bottom:calc(var(--bnav-h) + env(safe-area-inset-bottom,0px)); width:auto; height:auto; padding:20px max(24px,calc(50% - 460px)) 24px; overflow-y:auto; color:var(--ink); background:var(--bg); box-shadow:none; transform:translateY(24px); opacity:0; visibility:hidden; transition:none; }
-body.pad .shell[data-nav=open] .side{ transform:none; opacity:1; visibility:visible; transition:transform .28s cubic-bezier(.16,1,.3,1),opacity .18s; } body.pad .shell .scrim{ display:none; } body.pad .side-head{ display:none; }
-body.pad #nav{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 44px; }
-body.pad #nav .ng{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 6px; align-content:start; } body.pad #nav .grp{ grid-column:1/-1; margin:0; font-size:14px; color:var(--muted); }
-body.pad #nav button{ display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:7px; min-height:0; padding:2px; font-size:13px; font-weight:500; line-height:1.25; text-align:center; color:var(--ink); background:none; }
-body.pad #nav button .ic{ box-sizing:border-box; width:54px; height:54px; padding:15px; border-radius:16px; color:var(--brand) !important; background:var(--surface) !important; border:1px solid var(--line); }
-body.pad #nav button[aria-current=page]{ color:var(--ink); background:none; } body.pad #nav button[aria-current=page] .ic{ color:var(--brand-ink) !important; background:var(--brand) !important; border-color:transparent; } body.pad #nav button:active .ic{ transform:scale(.95); }
-body.pad .side-foot{ margin:26px 0 0; color:var(--muted); border-color:var(--line); } body.pad .side-foot button{ display:none; }
+:is(body.pad,body.apk) .side,:is(body.pad,body.apk) .shell[data-nav=closed] .side{ display:block; position:fixed; z-index:60; top:calc(var(--top-h) + env(safe-area-inset-top,0px)); left:0; right:0; bottom:calc(var(--bnav-h) + env(safe-area-inset-bottom,0px)); width:auto; height:auto; padding:20px max(24px,calc(50% - 460px)) 24px; overflow-y:auto; color:var(--ink); background:var(--bg); box-shadow:none; transform:translateY(24px); opacity:0; visibility:hidden; transition:none; }
+:is(body.pad,body.apk) .shell[data-nav=open] .side{ transform:none; opacity:1; visibility:visible; transition:transform .28s cubic-bezier(.16,1,.3,1),opacity .18s; } :is(body.pad,body.apk) .shell .scrim{ display:none; } :is(body.pad,body.apk) .side-head{ display:none; }
+:is(body.pad,body.apk) #nav{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 44px; }
+:is(body.pad,body.apk) #nav .ng{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 6px; align-content:start; } :is(body.pad,body.apk) #nav .grp{ grid-column:1/-1; margin:0; font-size:14px; color:var(--muted); }
+:is(body.pad,body.apk) #nav button{ display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:7px; min-height:0; padding:2px; font-size:13px; font-weight:500; line-height:1.25; text-align:center; color:var(--ink); background:none; }
+:is(body.pad,body.apk) #nav button .ic{ box-sizing:border-box; width:54px; height:54px; padding:15px; border-radius:16px; color:var(--brand) !important; background:var(--surface) !important; border:1px solid var(--line); }
+:is(body.pad,body.apk) #nav button[aria-current=page]{ color:var(--ink); background:none; } :is(body.pad,body.apk) #nav button[aria-current=page] .ic{ color:var(--brand-ink) !important; background:var(--brand) !important; border-color:transparent; } :is(body.pad,body.apk) #nav button:active .ic{ transform:scale(.95); }
+:is(body.pad,body.apk) .side-foot{ margin:26px 0 0; color:var(--muted); border-color:var(--line); } :is(body.pad,body.apk) .side-foot button{ display:none; }
 
 /* kasir: barang di kiri, keranjang di kanan, tinggi pas satu layar */
 body.pad.is-kasir{ height:100vh; overflow:hidden; } @supports (height:100dvh){ body.pad.is-kasir{ height:100dvh; } }
@@ -1021,7 +1021,7 @@ body.pad .pctl button,body.pad .qty button{ width:40px; height:40px; min-height:
 body.pad .cart-head{ flex-wrap:nowrap; gap:6px; padding:10px 14px 6px; } body.pad .cart-head h2{ font-size:16px; } body.pad .cust-btn{ order:0; flex:1 1 0; min-height:38px; } body.pad .cart-head h2{ margin:0; } body.pad #clearBtn{ order:4; width:38px; min-height:38px; padding:0; } body.pad #clearBtn .lbl{ display:none; } body.pad #clearBtn svg{ display:block; }
 body.pad .cart-scroll{ padding:0 14px; } body.pad .cart-line{ padding:7px 0; } body.pad .summary{ padding:8px 14px 12px; } body.pad .cart-bar,body.pad .back-btn,body.pad .pane-switch{ display:none !important; }
 
-body.pad .shell[data-nav=open] ~ .bnav button[aria-current=page]{ background:none; } body.pad .shell[data-nav=open] ~ .bnav button[data-act=toggleNav]{ background:var(--bar-2); }
+:is(body.pad,body.apk) .shell[data-nav=open] ~ .bnav button[aria-current=page]{ background:none; } :is(body.pad,body.apk) .shell[data-nav=open] ~ .bnav button[data-act=toggleNav]{ background:var(--bar-2); }
 body.pad .cart-line .pr{ display:flex; align-items:center; gap:8px; white-space:nowrap; } body.pad .cart-line .pr span{ overflow:hidden; text-overflow:ellipsis; } body.pad .rm{ flex:none; margin:0; }
 .t .badge{ white-space:nowrap; }
 @media (max-width:1000px){ body.pad .cart-line .pr{ font-size:12.5px; } body.pad .qty button{ width:36px; } body.pad .qty input[type=text]{ width:36px; } body.pad .cust-btn{ padding:0 8px; font-size:13px; } body.pad .cust-btn > span:first-child{ display:none; } body.pad .cart-head h2{ font-size:15px; gap:5px; }
@@ -1049,6 +1049,20 @@ body.pad .modal.dock .modal-body{ flex:1; min-height:0; overflow-y:auto; } body.
   body.pad .side,body.pad .shell[data-nav=closed] .side{ padding-top:14px; } body.pad #nav{ gap:16px 40px; } body.pad #nav button .ic{ width:46px; height:46px; padding:12px; border-radius:14px; }
   body.pad .modal.dock .modal-head{ padding:8px 16px; } body.pad .modal.dock .modal-body{ padding:12px 16px; } body.pad .modal.dock .pay-total{ margin-bottom:10px; } body.pad .modal.dock .modal-foot:has(#newTx){ grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; } body.pad .modal.dock .modal-foot:has(#newTx) .btn{ min-height:38px; font-size:13px; padding:0 6px; } body.pad .page-head{ margin-bottom:10px; }
 }
+
+/* =====================================================================
+   APLIKASI ANDROID (body.apk) — web dan Windows tidak terpengaruh.
+   Kasir berupa petak: tekan petak untuk menambah, pengatur jumlah muncul di atas petak.
+   ===================================================================== */
+body.apk:not(.pad){ --top-h:56px; } body.apk:not(.pad) .topbar{ min-height:var(--top-h); }
+body.apk:not(.pad) #nav{ grid-template-columns:minmax(0,1fr); gap:20px; } body.apk:not(.pad) #nav .ng{ grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px 6px; } body.apk:not(.pad) .side,body.apk:not(.pad) .shell[data-nav=closed] .side{ padding:18px 14px 20px; overscroll-behavior:contain; }
+body.apk .product-grid{ grid-template-columns:repeat(auto-fill,minmax(142px,1fr)); gap:8px; padding:10px 12px 14px; }
+body.apk .pitem{ position:relative; flex-direction:column; align-items:stretch; gap:0; border:1px solid var(--line); border-radius:14px; } body.apk .pitem.on{ border-color:var(--brand); box-shadow:inset 0 0 0 1px var(--brand); }
+body.apk .pitem .pcard{ padding:7px 7px 10px; border-radius:14px; } body.apk .pitem .pcard .thumb{ width:100%; height:50px; margin:0 0 7px; font-size:17px; font-weight:600; border-radius:9px; }
+body.apk .pitem .pcard .nm{ padding:0 4px; font-size:14px; } body.apk .pcard .meta{ margin-top:auto; padding:3px 4px 0; gap:0 8px; justify-content:space-between; align-items:baseline; } body.apk .pitem .pcard .pr{ font-size:14.5px; font-weight:600; } body.apk .pitem .pcard .st{ font-size:12px; }
+body.apk .pctl{ position:absolute; top:7px; left:7px; right:7px; height:50px; padding:0 4px; justify-content:space-between; border-radius:9px; background:var(--brand-soft); } body.apk .pitem:not(.on) .pctl{ display:none; }
+body.apk .pctl button,body.apk .pctl .pm{ width:42px; height:42px; color:var(--brand); background:var(--surface); } body.apk .pitem.on .pp{ color:var(--brand-ink); background:var(--brand); } body.apk .pctl .pq{ font-size:16px; }
+@media (max-height:560px){ body.apk .pitem .pcard .thumb,body.apk .pctl{ height:42px; } body.apk .pctl button,body.apk .pctl .pm{ width:36px; height:36px; } body.apk .pitem .pcard{ padding:6px 6px 8px; } body.apk .pctl{ top:6px; left:6px; right:6px; } }
 </style>
 <!-- pageStyle: khusus ukuran kertas, isinya ditimpa setiap kali mencetak. Jangan menaruh gaya lain di sini. -->
 <style id="pageStyle"></style>
@@ -3286,6 +3300,7 @@ const PAD = {
     if (typeof PAD.changed === 'function') { PAD.changed(); }
   }
 };
+document.body.classList.toggle('apk', !!window.KasirkuAndroid);   // aplikasi Android: menu & kasir berupa grid
 PAD.check(); window.addEventListener('resize', PAD.check);
 /* layar lebar dengan keyboard sungguhan: kotak scan boleh fokus otomatis */
 const wideScreen = () => !PAD.on() && window.matchMedia('(min-width:901px)').matches;
@@ -4958,7 +4973,7 @@ function renderCatalog() {
   grid.innerHTML = list.length ? list.map(p => {
     const out = p.track_stock && stockFor(p) <= 0, low = p.track_stock && !out && p.stock <= p.min_stock;
     const st = p.type === 'jasa' ? '<span class="st">Jasa</span>' : !p.track_stock ? '<span class="st">' + esc(p.unit) + '</span>' : out ? '<span class="st out">Stok habis</span>' : '<span class="st' + (low ? ' low' : '') + '">' + (low ? 'Menipis · ' : 'Stok ') + int(p.stock) + ' ' + esc(p.unit) + '</span>';
-    return '<div class="pitem" data-pid="' + p.id + '"><button type="button" class="pcard" data-act="add" data-id="' + p.id + '"' + (out ? ' disabled' : '') + '><span class="nm">' + esc(p.name) + '</span><span class="meta"><span class="pr">' + rp(p.price) + '</span>' + st + '</span></button>' +
+    return '<div class="pitem" data-pid="' + p.id + '"><button type="button" class="pcard" data-act="add" data-id="' + p.id + '"' + (out ? ' disabled' : '') + '>' + (ANDROID ? thumb(p.name, p.category || p.name) : '') + '<span class="nm">' + esc(p.name) + '</span><span class="meta"><span class="pr">' + rp(p.price) + '</span>' + st + '</span></button>' +
       '<div class="pctl"><button type="button" class="pm" data-act="pickDec" data-id="' + p.id + '" aria-label="Kurangi">−</button><span class="pq" aria-live="polite"></span><button type="button" class="pp" data-act="add" data-id="' + p.id + '" aria-label="Tambah"' + (out ? ' disabled' : '') + '>+</button></div></div>';
   }).join('') : '<div class="empty" style="grid-column:1/-1"><strong>Produk tidak ditemukan</strong>' + (S.products.length ? 'Coba kata kunci lain.' : (S.user.role === 'admin' ? 'Tambahkan produk lewat menu Produk.' : 'Belum ada produk. Hubungi Kasir Admin.')) + '</div>';
   syncPicks();
@@ -7122,12 +7137,13 @@ function drawLogo() {
     '<small class="muted" style="flex-basis:100%">PNG/JPG, otomatis diperkecil. Logo tersimpan langsung saat dipilih.</small>';
 }
 /* ---------- Pembaruan aplikasi (otomatis + tombol "Periksa update") ---------- */
-const APP_BUILD = '1.6.3';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
+const APP_BUILD = '1.6.4';   // naikkan lewat tools/bump-version.sh (menyamakan version.json, sw.js, dan baris ini)
 const UPD = { checking: false, last: Number(store.get('ksr_updlast') || 0), err: '' };
 /* Catatan perubahan per versi (terbaru di atas). Ditambah otomatis oleh tools/bump-version.sh dari catatan versi baru;
    ditampilkan sekali di popup "Yang baru" saat aplikasi dibuka setelah diperbarui. */
 const CHANGELOG = [
   /*CL*/
+  { v: '1.6.4', d: '2026-12-30', items: ["Aplikasi Android: menu berupa grid ikon di semua ukuran layar", "Aplikasi Android: kasir kembali berupa petak dua kolom, pengatur jumlah langsung di petak"] },
   { v: '1.6.3', d: '2026-12-30', items: ["Tampilan khusus tablet dan layar landscape: barang dan keranjang berdampingan, menu berupa grid ikon", "Tombol Bayar selalu terlihat walau layarnya pendek"] },
   { v: '1.6.2', d: '2026-12-30', items: ["Ukuran huruf dan angka lebih kecil dan ringkas, lebih banyak barang terlihat di layar"] },
   { v: '1.6.1', d: '2026-12-30', items: ["Perbaikan ikon centang yang membesar setelah mencetak struk atau laporan"] },

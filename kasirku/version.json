@@ -1,4 +1,4 @@
 {
-  "version": "1.6.3",
-  "notes": "Tampilan khusus tablet dan layar landscape: barang dan keranjang berdampingan, menu berupa grid ikon · Tombol Bayar selalu terlihat walau layarnya pendek"
+  "version": "1.6.4",
+  "notes": "Aplikasi Android: menu berupa grid ikon di semua ukuran layar · Aplikasi Android: kasir kembali berupa petak dua kolom, pengatur jumlah langsung di petak"
 }
