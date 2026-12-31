@@ -49,7 +49,7 @@ android {
         buildConfig true
     }
 
-    // Satu pembungkus Android untuk dua aplikasi: PinaPos (kasir toko) dan CuciAja (kasir laundry)
+    // Satu pembungkus Android untuk dua aplikasi: PinaPos (kasir toko) dan PinaWash (kasir laundry)
     flavorDimensions 'app'
     productFlavors {
         pinapos {
@@ -78,20 +78,21 @@ android {
             buildConfigField 'String', 'ADMOB_BANNER_ID', "\"${System.getenv('ADMOB_BANNER_ID') ?: 'ca-app-pub-3940256099942544/9214589741'}\""
             buildConfigField 'String', 'ADMOB_REWARDED_ID', "\"${System.getenv('ADMOB_REWARDED_ID') ?: 'ca-app-pub-3940256099942544/5224354917'}\""
         }
-        cuciaja {
+        pinawash {
             dimension 'app'
+            // ID paket lama dipertahankan supaya APK baru menimpa CuciAja tanpa menghapus data
             applicationId 'id.asker.cuciaja'
-            resValue 'string', 'app_name', 'CuciAja'
-            buildConfigField 'String', 'APP_DIR', '"cuciaja"'
-            buildConfigField 'String', 'APP_NAME', '"CuciAja"'
-            buildConfigField 'String', 'BRIDGE', '"CuciAjaAndroid"'
+            resValue 'string', 'app_name', 'PinaWash'
+            buildConfigField 'String', 'APP_DIR', '"pinawash"'
+            buildConfigField 'String', 'APP_NAME', '"PinaWash"'
+            buildConfigField 'String', 'BRIDGE', '"PinaWashAndroid"'
         }
     }
 
     // Kode khusus: "sideload" = APK dari GitHub (update APK sendiri), "play" = Google Play Billing
     sourceSets {
         pinapos { java.srcDirs += 'src/sideload/java' }
-        cuciaja { java.srcDirs += 'src/sideload/java' }
+        pinawash { java.srcDirs += 'src/sideload/java' }
         pinaposplay { java.srcDirs += 'src/play/java' }
     }
 

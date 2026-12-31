@@ -1,4 +1,4 @@
-/* PinaPos & CuciAja — Copyright (c) 2026 ASKER. All rights reserved. Powered by ASKER.
+/* PinaPos & PinaWash — Copyright (c) 2026 ASKER. All rights reserved. Powered by ASKER.
  *
  * Menampilkan jumlah unduhan APK dari halaman Releases GitHub dan mengarahkan
  * tombol download ke file APK terbaru.
@@ -10,9 +10,9 @@
  */
 (function () {
   var API = 'https://api.github.com/repos/reksa-yp/demo-kasirku/releases?per_page=100';
-  var CACHE = 'asker_dl_stats_v1', TTL = 10 * 60 * 1000;
-  // Kasirku adalah nama lama PinaPos, jadi ikut dihitung sebagai PinaPos.
-  var APPS = { pinapos: /^(pinapos|kasirku)[^/]*\.apk$/i, cuciaja: /^cuciaja[^/]*\.apk$/i };
+  var CACHE = 'asker_dl_stats_v2', TTL = 10 * 60 * 1000;
+  // Kasirku adalah nama lama PinaPos dan CuciAja nama lama PinaWash, jadi unduhannya ikut dihitung.
+  var APPS = { pinapos: /^(pinapos|kasirku)[^/]*\.apk$/i, pinawash: /^(pinawash|cuciaja)[^/]*\.apk$/i };
 
   function summarize(releases) {
     var out = {};

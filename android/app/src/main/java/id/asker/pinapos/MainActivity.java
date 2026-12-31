@@ -2,7 +2,7 @@
  * PinaPos — aplikasi kasir untuk UMKM.
  * Copyright (c) 2026 ASKER. All rights reserved. Powered by ASKER.
  *
- * Pembungkus WebView: menjalankan PinaPos (kasirku/) atau CuciAja (cuciaja/) dari dalam APK,
+ * Pembungkus WebView: menjalankan PinaPos (kasirku/) atau PinaWash (pinawash/) dari dalam APK,
  * tanpa server dan tanpa internet. Data tersimpan di penyimpanan aplikasi.
  */
 package id.asker.pinapos;
@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        web.addJavascriptInterface(new Bridge(), BuildConfig.BRIDGE);   // KasirkuAndroid (PinaPos) / CuciAjaAndroid (CuciAja)
+        web.addJavascriptInterface(new Bridge(), BuildConfig.BRIDGE);   // KasirkuAndroid (PinaPos) / PinaWashAndroid (PinaWash)
 
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
         web.post(() -> web.evaluateJavascript(js, null));
     }
 
-    /** Jembatan yang dipanggil dari halaman web (window.KasirkuAndroid atau window.CuciAjaAndroid). */
+    /** Jembatan yang dipanggil dari halaman web (window.KasirkuAndroid atau window.PinaWashAndroid). */
     private class Bridge {
 
         /** Cetak dokumen HTML lewat layanan cetak Android (printer, RawBT, atau Simpan sebagai PDF). */

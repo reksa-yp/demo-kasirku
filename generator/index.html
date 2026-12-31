@@ -58,7 +58,7 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
 </head>
 <body>
 <div class="wrap">
-  <header><div class="mark">K</div><div><h1>Generator Kode</h1><div class="sub">PinaPos, CuciAja &amp; PinaGym · Powered by ASKER</div></div></header>
+  <header><div class="mark">K</div><div><h1>Generator Kode</h1><div class="sub">PinaPos, PinaWash &amp; PinaGym · Powered by ASKER</div></div></header>
   <button type="button" class="btn full" id="install" hidden style="margin-bottom:14px">⬇ Pasang sebagai aplikasi</button>
 
   <div class="card" id="lockCard">
@@ -75,7 +75,7 @@ h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;ali
   <div id="tabSup">
   <div class="card">
     <label class="lb">Aplikasi</label>
-    <div class="seg" id="seg"><button type="button" data-app="pinapos" aria-pressed="true">PinaPos</button><button type="button" data-app="cuciaja" aria-pressed="false">CuciAja</button></div>
+    <div class="seg" id="seg"><button type="button" data-app="pinapos" aria-pressed="true">PinaPos</button><button type="button" data-app="cuciaja" aria-pressed="false">PinaWash</button></div>
     <label class="lb" for="id">ID perangkat (dari pesan WhatsApp pelanggan)</label>
     <input id="id" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" maxlength="12">
     <div class="err" id="err" hidden></div>
@@ -189,7 +189,7 @@ function supHmac(keyStr, msgStr) {
 function supCodeFor(app, devId) { const h = supHmac(SUP_SECRET, app + '|' + devId); let o = ''; for (let i = 0; i < 10; i++) { o += SUP_ALPHA[h[i] & 31]; } return o; }
 const supNorm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-var APP_NAME = { pinapos: 'PinaPos', cuciaja: 'CuciAja' };
+var APP_NAME = { pinapos: 'PinaPos', cuciaja: 'PinaWash' };
 var app = 'pinapos', last = null;
 var $ = function (s) { return document.querySelector(s); };
 var store = {

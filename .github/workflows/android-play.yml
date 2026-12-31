@@ -81,8 +81,8 @@ jobs:
           fi
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle --no-daemon bundlePinaposplayRelease assemblePinaposplayRelease
-          # pastikan APK GitHub (PinaPos & CuciAja) tetap bisa dikompilasi
-          gradle --no-daemon compilePinaposReleaseJavaWithJavac compileCuciajaReleaseJavaWithJavac
+          # pastikan APK GitHub (PinaPos & PinaWash) tetap bisa dikompilasi
+          gradle --no-daemon compilePinaposReleaseJavaWithJavac compilePinawashReleaseJavaWithJavac
 
       - name: Periksa isi versi Play
         run: |

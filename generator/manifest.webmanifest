@@ -1,7 +1,7 @@
 {
   "name": "Generator Kode Support",
   "short_name": "Gen Kode",
-  "description": "Pembuat kode Support Developer untuk PinaPos dan CuciAja.",
+  "description": "Pembuat kode Support Developer untuk PinaPos dan PinaWash.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

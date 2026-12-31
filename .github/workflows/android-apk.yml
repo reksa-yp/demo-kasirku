@@ -1,5 +1,5 @@
 # PinaPos — Copyright (c) 2026 ASKER. All rights reserved.
-# Membangun APK Android PinaPos dan CuciAja (offline) lalu menerbitkannya di halaman Releases.
+# Membangun APK Android PinaPos dan PinaWash (offline) lalu menerbitkannya di halaman Releases.
 name: Build APK PinaPos
 
 on:
@@ -8,7 +8,7 @@ on:
     paths:
       - 'android/**'
       - 'kasirku/**'
-      - 'cuciaja/**'
+      - 'pinawash/**'
       - 'assets/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
@@ -41,12 +41,12 @@ jobs:
       - name: Salin aplikasi web ke dalam APK
         run: |
           # aset bersama di main, halaman aplikasi per flavor (APK hanya berisi aplikasinya sendiri)
-          mkdir -p android/app/src/main/assets/www android/app/src/pinapos/assets/www android/app/src/cuciaja/assets/www
+          mkdir -p android/app/src/main/assets/www android/app/src/pinapos/assets/www android/app/src/pinawash/assets/www
           cp -r assets android/app/src/main/assets/www/
           cp -r kasirku android/app/src/pinapos/assets/www/
-          cp -r cuciaja android/app/src/cuciaja/assets/www/
+          cp -r pinawash android/app/src/pinawash/assets/www/
           # tulis nomor versi build ini ke dalam aplikasi (tampil di menu Support Developer)
-          for f in android/app/src/pinapos/assets/www/kasirku/index.html android/app/src/cuciaja/assets/www/cuciaja/index.html; do
+          for f in android/app/src/pinapos/assets/www/kasirku/index.html android/app/src/pinawash/assets/www/pinawash/index.html; do
             sed -i -E "s/^const APP_UI_VERSION = '[^']*';/const APP_UI_VERSION = '$VER';/; s/^var APP_VERSION = '[^']*';/var APP_VERSION = '$VER';/" "$f"
             grep -q "APP_UI_VERSION = '$VER'" "$f"
           done
@@ -74,19 +74,19 @@ jobs:
           PINAPOS_KEY_PASSWORD: ${{ secrets.PINAPOS_KEY_PASSWORD }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle --no-daemon assemblePinaposRelease assembleCuciajaRelease
+          gradle --no-daemon assemblePinaposRelease assemblePinawashRelease
 
       - name: Beri nama file
         run: |
           cp android/app/build/outputs/apk/pinapos/release/app-pinapos-release.apk "PinaPos-$VER.apk"
-          cp android/app/build/outputs/apk/cuciaja/release/app-cuciaja-release.apk "CuciAja-$VER.apk"
+          cp android/app/build/outputs/apk/pinawash/release/app-pinawash-release.apk "PinaWash-$VER.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: APK-${{ env.VER }}
           path: |
             PinaPos-${{ env.VER }}.apk
-            CuciAja-${{ env.VER }}.apk
+            PinaWash-${{ env.VER }}.apk
 
       - name: Terbitkan PinaPos di Releases
         if: github.ref == 'refs/heads/main'
@@ -104,20 +104,20 @@ jobs:
             © 2026 ASKER. Powered by ASKER.
           files: PinaPos-${{ env.VER }}.apk
 
-      # CuciAja juga terbit sebagai rilis baru per versi (bukan rilis utama/"latest").
-      # Halaman download/cuciaja/ mencari file CuciAja terbaru dan menjumlahkan unduhan semua versi.
-      - name: Terbitkan CuciAja di Releases
+      # PinaWash juga terbit sebagai rilis baru per versi (bukan rilis utama/"latest").
+      # Halaman download/pinawash/ mencari file PinaWash terbaru dan menjumlahkan unduhan semua versi.
+      - name: Terbitkan PinaWash di Releases
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: cuciaja-v${{ env.VER }}
-          name: CuciAja ${{ env.VER }} (Android)
+          tag_name: pinawash-v${{ env.VER }}
+          name: PinaWash ${{ env.VER }} (Android)
           target_commitish: ${{ github.sha }}
           make_latest: false
           body: |
-            APK CuciAja untuk Android — kasir laundry yang berjalan offline tanpa server.
+            APK PinaWash untuk Android — kasir laundry yang berjalan offline tanpa server.
             Pasang: unduh file .apk di bawah, buka, lalu izinkan "Instal dari sumber tidak dikenal".
             Akun contoh: admin / admin123 · kasir1 / kasir123
 
             © 2026 ASKER. Powered by ASKER.
-          files: CuciAja-${{ env.VER }}.apk
+          files: PinaWash-${{ env.VER }}.apk

@@ -1,6 +1,6 @@
 /*
  * PinaPos — Copyright (c) 2026 ASKER. All rights reserved.
- * Versi GitHub (APK langsung) dan CuciAja: tanpa iklan.
+ * Versi GitHub (APK langsung) dan PinaWash: tanpa iklan.
  */
 package id.asker.pinapos;
 
