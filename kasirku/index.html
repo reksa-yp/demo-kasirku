@@ -6,8 +6,6 @@
 <meta name="author" content="ASKER">
 <meta name="copyright" content="© 2026 ASKER">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="format-detection" content="telephone=no">
 <meta name="color-scheme" content="light dark">
 <title>PinaPos Demo</title>
@@ -16,9 +14,6 @@
 <meta property="og:description" content="Demo aplikasi kasir toko: penjualan, stok, invoice, laporan, mode offline.">
 <link rel="icon" href="../assets/pinapos.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="PinaPos">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#173a2a">
 <style>
 @font-face{ font-family:'Geist'; src:url(vendor/fonts/geist.woff2) format('woff2'); font-weight:100 900; font-display:swap; }
@@ -7003,7 +6998,7 @@ function viewPengaturan() {
   const s = ST();
   const f = (id, label, val, ph, extra) => '<label class="field"><span>' + label + '</span><input id="' + id + '" type="text" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '" ' + (extra || '') + '></label>';
   $('#view').innerHTML = '<div class="page">' + pageHead('Pengaturan', 'Identitas usaha, warna tema, invoice, dan struk.') +
-    '<div class="stack">' + ownerCardHtml() + langCardHtml() + (BKSRC ? backupCardHtml() : '') + installCardHtml() + themeCardHtml() + (IS_DEMO ? syncCardHtml() : '') + (canUpd() ? updCardHtml() : '') +
+    '<div class="stack">' + ownerCardHtml() + langCardHtml() + (BKSRC ? backupCardHtml() : '') + themeCardHtml() + (IS_DEMO ? syncCardHtml() : '') + (canUpd() ? updCardHtml() : '') +
     '<div class="card"><div class="card-head"><h2>Identitas usaha & logo</h2></div><div class="card-body">' +
       '<div class="field"><span class="field-label">Logo (tampil di invoice, struk, dan menu)</span><div class="logo-box" id="logoBox"></div></div>' +
       f('sName', 'Nama usaha *', s.store_name, '', 'maxlength="100"') +
@@ -7039,16 +7034,6 @@ function viewPengaturan() {
   drawLogo(); drawQris(); invPreview(); bindTheme(); if (IS_DEMO) { drawSync(); } drawUpd();
 }
 /** Petunjuk memasang PinaPos di layar utama iPhone/iPad/Android (PWA). Disembunyikan di APK dan bila sudah terpasang. */
-function installCardHtml() {
-  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-  if (ANDROID || DESKTOP || standalone || !IS_DEMO) { return ''; }
-  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const steps = ios
-    ? '<li>Buka halaman ini di <b>Safari</b> (bukan Chrome/WhatsApp).</li><li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li><li>Pilih <b>Tambah ke Layar Utama</b>, lalu <b>Tambah</b>.</li><li>Buka PinaPos dari ikon di layar utama. Data tersimpan di iPhone dan bisa dipakai offline.</li>'
-    : '<li>Buka halaman ini di <b>Chrome</b>.</li><li>Ketuk menu <b>⋮</b> → <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</li><li>Buka PinaPos dari ikon di layar utama.</li>';
-  return '<div class="card" id="instCard"><div class="card-head"><h2>Pasang di HP (iPhone &amp; Android)</h2></div><div class="card-body"><ol class="muted" style="margin:0;padding-left:20px;line-height:1.6">' + steps + '</ol>' +
-    '<p class="muted" style="margin:10px 0 0;font-size:13px">' + (ios ? 'Catatan iPhone: printer thermal Bluetooth belum bisa dipakai langsung dari iPhone; cetak lewat printer AirPrint/Wi-Fi atau bagikan struk sebagai PDF.' : 'Untuk printer thermal Bluetooth di Android, gunakan aplikasi APK PinaPos.') + '</p></div></div>';
-}
 function themeCardHtml() {
   const colors = [['brand', 'Warna utama', 'Tombol, menu aktif, harga'], ['accent', 'Warna aksen', 'Sorotan & grafik hari ini'], ['pay', 'Tombol BAYAR', 'Tombol pembayaran'], ['bar', 'Panel gelap', 'Topbar & layar total']];
   return '<div class="card" id="thCard"><div class="card-head"><h2>Warna tema</h2><span class="muted" style="font-size:13px">' + (IS_LOCAL ? 'Berlaku di aplikasi ini' : 'Berlaku di semua perangkat kasir') + '</span></div><div class="card-body">' +
