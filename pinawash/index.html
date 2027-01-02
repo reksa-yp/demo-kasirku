@@ -3405,52 +3405,13 @@ async function enter() {
   setTimeout(showSupportWelcome, 600);
 }
 
-/* Popup "Support Developer": muncul SETIAP login sampai pengguna memasukkan kode dari developer.
-   Alur: Saweria -> kirim bukti transaksi + ID perangkat lewat WhatsApp -> developer membalas kode (dibuat dengan
-   aplikasi Generator Kode) -> pengguna memasukkan kode. Kode berlaku hanya untuk perangkat dengan ID tersebut. */
-const SUP_SECRET = 'e73050b5b4333483ea994cd6d673c5d1';
+/* Popup "Support Developer": muncul SETIAP login sampai donasi dengan kode perangkat ini masuk.
+   Alur: salin kode -> tempel di pesan Saweria -> server ASKER mencatat kodenya -> popup hilang sendiri.
+   Aplikasi hanya mengirim kode perangkat, tidak ada data toko. */
 const SUP_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function supUtf8(s) { const u = unescape(encodeURIComponent(s)), r = []; for (let i = 0; i < u.length; i++) { r.push(u.charCodeAt(i)); } return r; }
-function supSha256(by0) {
-  const by = by0.slice(), K = [], H = [];
-  for (let n = 2, c = 0; c < 64; n++) {
-    let p = true; for (let i = 2; i * i <= n; i++) { if (n % i === 0) { p = false; break; } }
-    if (p) { if (c < 8) { H[c] = (Math.pow(n, 1 / 2) * 4294967296) | 0; } K[c++] = (Math.pow(n, 1 / 3) * 4294967296) | 0; }
-  }
-  const bitLen = by.length * 8; by.push(0x80); while (by.length % 64 !== 56) { by.push(0); }
-  for (let i = 7; i >= 0; i--) { by.push(i > 3 ? 0 : (bitLen >>> (i * 8)) & 255); }
-  const rr = (x, n) => (x >>> n) | (x << (32 - n));
-  for (let o = 0; o < by.length; o += 64) {
-    const w = new Array(64);
-    for (let i = 0; i < 16; i++) { w[i] = (by[o + 4 * i] << 24) | (by[o + 4 * i + 1] << 16) | (by[o + 4 * i + 2] << 8) | by[o + 4 * i + 3]; }
-    for (let i = 16; i < 64; i++) {
-      const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
-    }
-    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-    for (let i = 0; i < 64; i++) {
-      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
-      const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
-      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
-    }
-    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
-    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
-  }
-  const out = []; H.forEach(x => { out.push((x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255); });
-  return out;
-}
-function supHmac(keyStr, msgStr) {
-  let k = supUtf8(keyStr); if (k.length > 64) { k = supSha256(k); } while (k.length < 64) { k.push(0); }
-  return supSha256(k.map(x => x ^ 0x5c).concat(supSha256(k.map(x => x ^ 0x36).concat(supUtf8(msgStr)))));
-}
-/* Kode untuk satu perangkat: 10 karakter dari HMAC-SHA256(rahasia, "aplikasi|ID perangkat"). */
-function supCodeFor(app, devId) { const h = supHmac(SUP_SECRET, app + '|' + devId); let o = ''; for (let i = 0; i < 10; i++) { o += SUP_ALPHA[h[i] & 31]; } return o; }
-const supNorm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const SUP_APP = 'cuciaja'; /* jangan diubah: dipakai menghitung kode dukungan yang sudah dibagikan */
-const SUP_DONE_KEY = 'cua_supdone';
+const SUP_SERVER = 'https://pinapdf-donasi.reksayp.workers.dev';
+const SUP_DONE_KEY = 'cua_supdone'; /* jangan diubah: yang sudah dikonfirmasi dengan cara lama tetap berlaku */
 const SUP_ID_KEY = 'cua_devid';
-const SUP_PROOF_TEXT = 'Halo! Saya sudah support anda melalui Saweria.';
-const DEV_WA = '085176968472';
 function supDevId() {
   let id = store.get(SUP_ID_KEY);
   if (!id || id.length !== 8 || !Array.from(id).every(c => SUP_ALPHA.indexOf(c) >= 0)) {
@@ -3459,44 +3420,46 @@ function supDevId() {
   }
   return id;
 }
-const supCodeOk = v => { const c = supNorm(v); return c.length === 10 && c === supCodeFor(SUP_APP, supDevId()); };
-
+const supKode = () => { const id = supDevId(); return 'WASH-' + id.slice(0, 4) + '-' + id.slice(4); };
+/* true, false, atau null bila server tidak bisa dihubungi */
+function supCheck() {
+  if (store.get(SUP_DONE_KEY)) { return Promise.resolve(true); }
+  if (!window.fetch) { return Promise.resolve(null); }
+  const batas = new Promise(r => setTimeout(() => r(null), 8000));
+  return Promise.race([batas, fetch(SUP_SERVER + '/cek?kode=' + supKode(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
+    if (!d) { return null; }
+    if (d.ok === true) { store.set(SUP_DONE_KEY, '1'); return true; }
+    return false;
+  }).catch(() => null)]);
+}
+let supTimer = 0, supModal = null;
+function supThanks() { clearInterval(supTimer); supTimer = 0; if (supModal) { supModal.close(); } toast('Terima kasih atas dukungan Anda!', 'ok'); if (S.user && S.view === 'support') { viewSupport(); } }
+/* Setelah Saweria dibuka: cek tiap 6 detik selama 30 menit walau popup sudah ditutup. */
+function supWait() {
+  const until = Date.now() + 30 * 60e3; clearInterval(supTimer);
+  supTimer = setInterval(() => { if (Date.now() > until) { clearInterval(supTimer); supTimer = 0; return; } supCheck().then(ok => { if (ok && supTimer) { supThanks(); } }); }, 6000);
+}
+function supCopy() {
+  const lama = () => { const i = document.createElement('input'); i.value = supKode(); i.readOnly = true; (supModal ? supModal.el : document.body).appendChild(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} i.remove(); return ok; };
+  return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(supKode()).then(() => true, lama) : Promise.resolve(lama());
+}
 function showSupportWelcome() {
-  if (store.get(SUP_DONE_KEY) || !S.user || modals.length || window.__tourOn) { return; }
-  const okSaw = /^https:\/\/saweria\.co\/[A-Za-z0-9_.-]+\/?$/.test(SAWERIA_URL);
-  const m = openModal({ title: 'Selamat datang di PinaWash', focus: '[data-later]', body: '', foot: ' ' });
-  const body = m.$('.modal-body'), foot = m.$('.modal-foot');
-  const step1 = () => {
-    body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaWash!</b></p>' +
-      '<p class="muted" style="margin:0 0 12px;line-height:1.6">PinaWash gratis dipakai, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Sifatnya sukarela dan tidak mengunci fitur apa pun.</p>' +
-      '<p class="muted" style="margin:0;font-size:13px">Sudah support? Tekan <b>Sudah support</b>, lalu masukkan kode dari developer supaya pesan ini tidak muncul lagi.</p>';
-    foot.innerHTML = '<button type="button" class="btn" data-later>Nanti saja</button><button type="button" class="btn" data-done>Sudah support</button>' +
-      (okSaw ? '<a class="btn btn-primary" data-saw href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="text-decoration:none">Bantu Support Developer</a>' : '');
-    m.$('[data-later]').onclick = () => m.close();
-    m.$('[data-done]').onclick = step2;
-    const saw = m.$('[data-saw]'); if (saw) { saw.addEventListener('click', () => setTimeout(step2, 250)); }
-  };
-  const step2 = () => {
-    const id = supDevId(), idShow = id.slice(0, 4) + '-' + id.slice(4);
-    const waUrl = 'https://wa.me/62' + DEV_WA.replace(/^0/, '') + '?text=' + encodeURIComponent(SUP_PROOF_TEXT + '\nID perangkat: ' + idShow);
-    body.innerHTML = '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Sudah support lewat Saweria?</b></p>' +
-      '<ol class="muted" style="margin:0 0 14px;padding-left:20px;line-height:1.7"><li>Kirim bukti transaksi Saweria ke developer lewat WhatsApp. Pesan dan ID perangkat sudah disiapkan; <b>lampirkan screenshot bukti transaksi</b> sebelum mengirim.</li><li>Developer akan membalas dengan sebuah kode untuk perangkat ini. Masukkan kode itu di bawah.</li></ol>' +
-      '<p style="margin:0 0 12px"><span class="muted">ID perangkat ini</span><br><b style="font-size:20px;letter-spacing:1px;user-select:all">' + esc(idShow) + '</b></p>' +
-      '<p style="margin:0 0 14px"><a class="btn" data-wa href="' + esc(waUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">Hubungi developer via WhatsApp</a></p>' +
-      '<label class="field"><span>Kode dari developer</span><input id="supCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>' +
-      '<div class="form-error" id="supErr" hidden></div>';
-    foot.innerHTML = '<button type="button" class="btn" data-back>Kembali</button><button type="button" class="btn btn-primary" data-ok>Konfirmasi kode</button>';
-    const inp = m.$('#supCode'), err = m.$('#supErr');
-    const submit = () => {
-      if (supCodeOk(inp.value)) { store.set(SUP_DONE_KEY, '1'); toast('Terima kasih atas dukungan Anda!', 'ok'); m.close(); return; }
-      err.textContent = 'Kode tidak sesuai untuk perangkat ini. Periksa lagi, atau hubungi developer lewat WhatsApp.'; err.hidden = false; inp.select();
-    };
-    m.$('[data-back]').onclick = step1;
-    m.$('[data-ok]').onclick = submit;
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 30);
-  };
-  step1();
+  if (store.get(SUP_DONE_KEY)) { return; }
+  supCheck().then(ok => { if (!ok && S.user && !modals.length && !window.__tourOn) { openSupport(); } });
+}
+function openSupport() {
+  if (supModal) { return; }
+  const m = supModal = openModal({ title: 'Support Developer', focus: '[data-later]', onClose: () => { supModal = null; },
+    body: '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaWash gratis dipakai, tanpa biaya bulanan. Kalau membantu usaha laundry Anda, bantu developer lewat Saweria, berapa pun nominalnya. Tidak ada fitur yang dikunci.</p>' +
+      '<ol style="margin:0;padding-left:20px;line-height:1.5;display:grid;gap:10px"><li><b>Salin kode ini (wajib)</b><div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:4px"><b style="font-size:20px;white-space:nowrap;user-select:all">' + esc(supKode()) + '</b><button type="button" class="btn btn-sm" data-copy>Salin kode</button></div></li>' +
+      '<li><b>Buka Saweria, isi nominalnya</b></li><li><b>Masukkan kode ke kolom pesan</b></li><li><b>Selesaikan pembayaran</b><br><span class="muted">Popup ini hilang sendiri setelah donasi masuk.</span></li></ol>' +
+      '<p data-st role="status" style="margin:14px 0 0;min-height:22px;font-weight:600">' + (supTimer ? 'Menunggu donasi Anda…' : '') + '</p>',
+    foot: '<button type="button" class="btn" data-later>Nanti saja</button><button type="button" class="btn" data-done>Saya sudah donasi</button><a class="btn btn-primary" data-saw href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="text-decoration:none">Salin kode dan buka Saweria</a>' });
+  const say = t => { m.$('[data-st]').textContent = t; }, salin = ok => ok ? 'Kode disalin.' : 'Kode belum bisa disalin, jadi ketik kodenya.';
+  m.$('[data-later]').onclick = () => m.close();
+  m.$('[data-copy]').onclick = () => supCopy().then(ok => say(salin(ok) + ' Masukkan di kolom pesan Saweria.'));
+  m.$('[data-saw]').addEventListener('click', () => { supCopy().then(ok => say(salin(ok) + ' Menunggu donasi Anda…')); supWait(); });
+  m.$('[data-done]').onclick = () => { say('Memeriksa donasi…'); supCheck().then(ok => { if (ok) { supThanks(); } else { say(ok === null ? 'Tidak bisa memeriksa donasi. Cek koneksi internet.' : 'Donasi dengan kode ini belum masuk. Coba lagi sebentar lagi.'); } }); };
 }
 
 function renderShell() {
@@ -5122,8 +5085,8 @@ function viewSupport() {
       '<p style="margin:0 0 10px;font-size:16px;line-height:1.55"><b>Terima kasih sudah memakai PinaWash!</b></p>' +
       '<p class="muted" style="margin:0 0 14px;line-height:1.6">PinaWash bisa dipakai gratis, tanpa biaya bulanan. Kalau aplikasi ini membantu usaha Anda, Anda bisa ikut membantu support developer lewat Saweria, berapa pun nominalnya. Dukungan ini sukarela dan tidak membuka atau mengunci fitur apa pun.</p>' +
       '<ul class="muted" style="margin:0 0 18px;padding-left:20px;line-height:1.7"><li>Perbaikan bug dan fitur baru</li><li>Biaya pengembangan & pengujian</li><li>Menjaga PinaWash tetap gratis untuk UMKM</li></ul>' +
-      (ok ? '<a class="btn btn-primary" href="' + esc(SAWERIA_URL) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none">' + icon('support', 20) + '<span>Bantu Support Developer via Saweria</span></a>' +
-            '<p class="muted" style="margin:12px 0 0;font-size:13px">Membuka ' + esc(SAWERIA_URL.replace('https://', '')) + ' — pembayaran via QRIS, e-wallet, atau transfer di halaman Saweria.</p>'
+      (store.get(SUP_DONE_KEY) ? '<p style="margin:0"><b>Dukungan Anda sudah terkonfirmasi di perangkat ini. Terima kasih!</b></p>' : ok ? '<button type="button" class="btn btn-primary" id="supGive" style="display:inline-flex;align-items:center;gap:8px">' + icon('support', 20) + '<span>Bantu Support Developer via Saweria</span></button>' +
+            '<p class="muted" style="margin:12px 0 0;font-size:13px">Pembayaran via QRIS, e-wallet, atau transfer di halaman Saweria.</p>'
           : '<button type="button" class="btn" disabled>Link Saweria belum diatur</button>') +
     '</div></div><div class="card"><div class="card-head"><h2>Tentang aplikasi</h2></div><div class="card-body">' +
 '<div id="supVerRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi aplikasi</span><span id="supVer">' + esc(APP_UI_VERSION) + '</span></div>' +
@@ -5131,6 +5094,7 @@ function viewSupport() {
 '<div id="supCountRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Diunduh</span><span id="supCount">memeriksa…</span></div>' +
 '<p class="muted" id="supNote" style="margin:10px 0 0;font-size:13px"></p>' +
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaWash · Support UMKM · Powered by ASKER</p></div></div>';
+  const give = $('#supGive'); if (give) { give.onclick = openSupport; }
   loadAppStats();
 }
 
