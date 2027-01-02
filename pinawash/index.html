@@ -88,6 +88,7 @@ h1,h2,h3{ margin:0; line-height:1.2; }
 input[type=text],input[type=password],input[type=number],input[type=email],input[type=date],input[type=datetime-local],input[type=tel],input[type=search],select,textarea{
   width:100%; min-height:42px; padding:8px 12px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:8px; }
 textarea{ min-height:76px; resize:vertical; }
+.rt-b{ display:flex; gap:2px; border:0; padding:0; margin:0 0 10px -5px; } .rt-b label{ position:relative; width:46px; height:46px; display:grid; place-items:center; cursor:pointer; margin:0; } .rt-b input{ position:absolute; opacity:0; width:1px; height:1px; } .rt-b span{ width:36px; height:36px; background:#b9c2ca; clip-path:polygon(50% 4%,62% 36%,97% 38%,70% 59%,79% 93%,50% 73%,21% 93%,30% 59%,3% 38%,38% 36%); } .rt-b .on span{ background:#f2a91b; } .rt-b label:focus-within{ outline:2px solid currentColor; border-radius:8px; }
 input:focus,select:focus,textarea:focus{ outline:none; border-color:var(--brand); box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 25%,transparent); }
 input[type=checkbox]{ width:18px; height:18px; accent-color:var(--brand); vertical-align:middle; }
 .check{ display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
@@ -3443,9 +3444,45 @@ function supCopy() {
   const lama = () => { const i = document.createElement('input'); i.value = supKode(); i.readOnly = true; (supModal ? supModal.el : document.body).appendChild(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} i.remove(); return ok; };
   return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(supKode()).then(() => true, lama) : Promise.resolve(lama());
 }
+/* Rating dan donasi tidak pernah muncul bersamaan. */
 function showSupportWelcome() {
-  if (store.get(SUP_DONE_KEY)) { return; }
-  supCheck().then(ok => { if (!ok && S.user && !modals.length && !window.__tourOn) { openSupport(); } });
+  rateDue().then(due => {
+    const bebas = () => S.user && !modals.length && !window.__tourOn;
+    if (due) { if (bebas()) { openRating(); } return; }
+    if (store.get(SUP_DONE_KEY)) { return; }
+    supCheck().then(ok => { if (!ok && bebas()) { openSupport(); } });
+  });
+}
+/* Rating, tampil di situs ASKER. Diajak 3 hari setelah pertama dipakai, lalu tiap 3 hari sampai perangkat ini menilai. */
+const RATE_KEY = 'cua_rating', RATE_NEXT = 'cua_rating_nanti';
+const rateLater = () => store.set(RATE_NEXT, String(Date.now() + 3 * 864e5));
+function rateDue() {
+  if (store.get(RATE_KEY) || !window.fetch) { return Promise.resolve(false); }
+  const next = Number(store.get(RATE_NEXT)); if (!next) { rateLater(); return Promise.resolve(false); } if (Date.now() < next) { return Promise.resolve(false); }
+  const batas = new Promise(r => setTimeout(() => r(false), 8000));
+  return Promise.race([batas, fetch(SUP_SERVER + '/sudah?kode=' + supKode(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (!d) { return false; } if (d.ok === true) { store.set(RATE_KEY, '1'); return false; } return true; }).catch(() => false)]);
+}
+function openRating() {
+  const sudah = 'Perangkat ini sudah memberi rating. Terima kasih!';
+  if (store.get(RATE_KEY)) { toast(sudah, 'ok'); return; }
+  rateLater(); let bintang = 0, sibuk = false;
+  const m = openModal({ title: 'Beri rating PinaWash', focus: '[data-later]',
+    body: '<p class="muted" style="margin:0 0 8px;line-height:1.6">Bagaimana PinaWash menurut Anda? Rating dan ulasan langsung tampil di situs ASKER.</p><fieldset class="rt-b" aria-label="Jumlah bintang">' + [1, 2, 3, 4, 5].map(n => '<label><input type="radio" name="rt" value="' + n + '" aria-label="' + n + ' dari 5 bintang"><span></span></label>').join('') + '</fieldset>' +
+      '<label for="rtNama"><b>Nama</b></label><input type="text" id="rtNama" maxlength="40" autocomplete="off" style="width:100%;margin-top:4px"><label style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer"><input type="checkbox" data-anon style="width:20px;height:20px;flex:none">Kirim sebagai anonim</label>' +
+      '<label for="rtUlas"><b>Ulasan (boleh kosong)</b></label><textarea id="rtUlas" maxlength="600" style="width:100%;margin-top:4px"></textarea><p data-st role="status" style="margin:10px 0 0;min-height:22px;font-weight:600"></p>',
+    foot: '<button type="button" class="btn" data-later>Nanti saja</button><button type="button" class="btn btn-primary" data-send>Kirim</button>' });
+  const say = t => { m.$('[data-st]').textContent = t; }, nama = m.$('#rtNama'), anon = m.$('[data-anon]');
+  m.$('.rt-b').addEventListener('change', e => { bintang = Number(e.target.value); m.$$('.rt-b label').forEach((l, i) => l.classList.toggle('on', i < bintang)); });
+  anon.onchange = () => { nama.disabled = anon.checked; };
+  m.$('[data-later]').onclick = () => m.close();
+  m.$('[data-send]').onclick = () => {
+    if (sibuk) { return; } if (!bintang) { say('Pilih jumlah bintang dulu.'); return; } if (!anon.checked && !nama.value.trim()) { say('Isi nama, atau pilih kirim sebagai anonim.'); nama.focus(); return; }
+    sibuk = true; say('Mengirim…');
+    fetch(SUP_SERVER + '/nilai', { method: 'POST', body: JSON.stringify({ perangkat: supKode(), bintang, anonim: anon.checked, nama: anon.checked ? '' : nama.value, ulasan: m.$('#rtUlas').value }) }).then(r => r.json().then(j => [r.ok, j.error])).catch(() => [false, '']).then(h => {
+      sibuk = false; if (h[0] || h[1] === 'sudah') { store.set(RATE_KEY, '1'); m.close(); toast(h[0] ? 'Terima kasih! Rating Anda sudah tampil di situs ASKER.' : sudah, 'ok'); return; }
+      say({nama:'Nama ini tidak bisa dipakai. Ganti nama, atau pilih anonim.',link:'Ulasan tidak boleh memuat link.','terlalu sering':'Terlalu banyak rating dari jaringan ini. Coba lagi satu jam lagi.'}[h[1]] || 'Belum terkirim. Periksa internet, lalu coba lagi.');
+    });
+  };
 }
 function openSupport() {
   if (supModal) { return; }
@@ -5093,8 +5130,10 @@ function viewSupport() {
 '<div id="supLatestRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Versi terbaru</span><span id="supLatest">memeriksa…</span></div>' +
 '<div id="supCountRow" style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)"><span class="muted">Diunduh</span><span id="supCount">memeriksa…</span></div>' +
 '<p class="muted" id="supNote" style="margin:10px 0 0;font-size:13px"></p>' +
+    '<button type="button" class="btn" id="rateGive" style="margin-top:14px">Beri rating PinaWash</button>' +
     '</div></div><p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">PinaWash · Support UMKM · Powered by ASKER</p></div></div>';
   const give = $('#supGive'); if (give) { give.onclick = openSupport; }
+  const nilai = $('#rateGive'); if (nilai) { nilai.onclick = openRating; }
   loadAppStats();
 }
 
